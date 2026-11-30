@@ -3357,8 +3357,11 @@
         const pk = t.shortfall.primaryFund || classifyFundOfTx(t);
         const ck = t.shortfall.coverFund || 'month';
         const cov = Math.min(a, Number(t.shortfall.deficit) || 0);
-        F[pk].out += Math.max(0, a - cov);
-        F[ck].loanOut += cov;
+       const validFundKey = key => (Object.prototype.hasOwnProperty.call(F, key) ? key : 'month');
+const safePk = validFundKey(pk);
+const safeCk = validFundKey(ck);
+F[safePk].out += Math.max(0, a - cov);
+F[safeCk].loanOut += cov;
       } else {
         const k = classifyFundOfTx(t);
         F[k].out += a;
