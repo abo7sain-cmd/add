@@ -663,7 +663,7 @@
             <div id="txAmountGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">المبلغ الإجمالي (ريال سعودي):</label>
-                    <input type="number" id="txAmountInput" inputmode="decimal" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold" placeholder="مثلاً: 1500">
+                    <input type="number" id="txAmountInput" inputmode="decimal" oninput="updateShortfallUI()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold" placeholder="مثلاً: 1500">
                 </div>
                 <div id="txSheepCountGroup">
                     <label id="txSheepCountLabel" class="block text-xs font-bold text-slate-700 mb-1">عدد الرؤوس (إن وجد):</label>
@@ -680,13 +680,32 @@
             <!-- Funding Source (For Expenses) -->
             <div id="txFundingGroup">
                 <label class="block text-xs font-bold text-slate-700 mb-1">من أين دفعت المبلغ؟</label>
-                <select id="txFundingSelect" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-700">
+                <select id="txFundingSelect" onchange="updateShortfallUI()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-700">
                     <option value="operational">من سحب رأس المال (الصندوق)</option>
                     <option value="setup_direct">من رسوم التأسيس والتطوير</option>
                     <option value="setup_borrow">سلفة مؤقتة من رسوم التأسيس (تُسدَّد من رأس المال)</option>
                     <option value="monthly">من الدفعة الشهرية للأعضاء</option>
                     <option value="personal">من حسابي الشخصي (يُسجَّل مستحقاً لي على المشروع)</option>
                 </select>
+            </div>
+
+            <!-- تنبيه تغطية العجز من صندوق آخر وتسجيل مديونية على الأعضاء -->
+            <div id="txShortfallBox" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-3.5 space-y-2.5">
+                <div class="flex items-start gap-2 text-xs text-rose-900">
+                    <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                    <div>
+                        <strong class="block">تنبيه: رصيد الصندوق المختار غير كافٍ!</strong>
+                        <span id="txShortfallText" class="text-[11px] leading-relaxed"></span>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-rose-900 mb-1">اختر الصندوق البديل لسحب الفرق منه (يُسجّل مديونية على الأعضاء تُسدد وتُرجع للصندوق):</label>
+                    <select id="txShortfallCoverSelect" class="w-full bg-white border border-rose-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800">
+                        <option value="month">سحب العجز من صندوق الدفعات الشهرية (يُقسم في الدفع الشهري المستحق على الأعضاء)</option>
+                        <option value="setup">سحب العجز من صندوق رسوم التأسيس (يسجل مديونية على الأعضاء ترجع للتأسيس)</option>
+                        <option value="cap">سحب العجز من صندوق رأس المال (يسجل مديونية على الأعضاء ترجع لرأس المال)</option>
+                    </select>
+                </div>
             </div>
 
             <!-- Description / Note -->
@@ -792,7 +811,7 @@
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">عدد الأسهم:</label>
-                        <input type="number" min="0.5" step="0.5" id="newPartnerShares" value="1"  class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
+                        <input type="number" min="0.5" step="0.5" id="newPartnerShares" value="1" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">الصلاحية:</label>
@@ -860,6 +879,7 @@
         // =====================================================================
         const SHARE_VALUE = 10000;
         const SETUP_FEE_PER_SHARE = 500;
+        const SETUP_CATS_RX = /شبك|شبوك|سياج|تجهيز|حظيرة|حضيرة|مظلة|تأسيس|بناء|معدات/;
 
         const CONTRACT_CLAUSES = [
             { num: '1', title: 'قيمة السهم في رأس المال', text: 'حُددت قيمة السهم الواحد في رأس مال المشروع بمبلغ وقدره (10,000) عشرة آلاف ريال سعودي، تُودع في حساب أحمد عطية الله الشابحي عند الموافقة على هذا العقد.' },
@@ -914,7 +934,11 @@
                 cardOptions: Object.assign({}, DEFAULT_SETTINGS.cardOptions),
                 partners: [],
                 transactions: [],
-                summary: null
+                summary: null,
+                dues: {},
+                repay: [],
+                fundLoans: [],
+                fundRepays: []
             };
         }
 
@@ -955,6 +979,127 @@
 
         function formatNumber(num) {
             return Math.round(num || 0).toLocaleString('en-US');
+        }
+
+        // =====================================================================
+        // دوال الصناديق والعجز والمديونية المشتركة
+        // =====================================================================
+        function classifyFundOfTx(t) {
+            const c = t.category || '', s = String(t.fundingSource || '');
+            if (t.sheep || /شراء\s*[أا]غنام/.test(c)) return 'cap';
+            if (SETUP_CATS_RX.test(c)) return 'setup';
+            if (s === 'setup_direct' || /cap/.test(s)) return 'cap';
+            if (/setup/.test(s)) return 'setup';
+            return 'month';
+        }
+
+        function getPartnerMonthlyLog(p) {
+            const ymNow = isoLocal(new Date()).slice(0, 7);
+            const l = Object.assign({}, p.monthlyLog || {});
+            if (!Object.keys(l).length && Number(p.monthlyPaid) > 0) l[ymNow] = Number(p.monthlyPaid);
+            return l;
+        }
+
+        function getFundBalances(excludeTxId) {
+            const F = {
+                cap: { name: 'صندوق رأس المال', inn: 0, out: 0, loanOut: 0, loanBack: 0 },
+                setup: { name: 'صندوق رسوم التأسيس', inn: 0, out: 0, loanOut: 0, loanBack: 0 },
+                month: { name: 'صندوق الدفعات الشهرية', inn: 0, out: 0, loanOut: 0, loanBack: 0 }
+            };
+            (appState.partners || []).forEach(p => {
+                F.cap.inn += Number(p.capitalPaid) || 0;
+                F.setup.inn += Number(p.setupFeePaid) || 0;
+                F.month.inn += Object.values(getPartnerMonthlyLog(p)).reduce((s, v) => s + (Number(v) || 0), 0);
+            });
+            (appState.transactions || []).forEach(t => {
+                if (t.status !== 'approved' || t.kind !== 'expense') return;
+                if (excludeTxId && t.id === excludeTxId) return;
+                if (t.paidFrom && t.paidFrom !== 'fund') return;
+                const amt = Number(t.amount) || 0;
+                if (t.shortfall && Number(t.shortfall.deficit) > 0) {
+                    const primaryK = t.shortfall.primaryFund || classifyFundOfTx(t);
+                    const coverK = t.shortfall.coverFund || 'month';
+                    const cov = Math.min(amt, Number(t.shortfall.deficit) || 0);
+                    F[primaryK].out += Math.max(0, amt - cov);
+                    F[coverK].loanOut += cov;
+                } else {
+                    const k = classifyFundOfTx(t);
+                    F[k].out += amt;
+                }
+            });
+            (appState.fundRepays || []).forEach(r => {
+                const k = r.toFund || 'month';
+                if (F[k]) F[k].loanBack += Number(r.amount) || 0;
+            });
+            Object.keys(F).forEach(k => {
+                F[k].available = F[k].inn - F[k].out - F[k].loanOut + F[k].loanBack;
+            });
+            return F;
+        }
+
+        function getMemberShortfallStatus() {
+            const totalShares = (appState.partners || []).reduce((s, p) => s + Number(p.shares || 0), 0);
+            const loans = [];
+            (appState.transactions || []).forEach(t => {
+                if (t.status === 'approved' && t.kind === 'expense' && t.shortfall && Number(t.shortfall.deficit) > 0) {
+                    loans.push({
+                        id: t.id,
+                        date: t.txDate || t.date || '',
+                        category: t.category || '',
+                        primaryFund: t.shortfall.primaryFund || classifyFundOfTx(t),
+                        coverFund: t.shortfall.coverFund || 'month',
+                        amount: Number(t.shortfall.deficit) || 0
+                    });
+                }
+            });
+            const repays = appState.fundRepays || [];
+            const totalLoanAmount = loans.reduce((s, l) => s + l.amount, 0);
+            const totalRepaidAmount = repays.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+            const byPartner = {};
+            (appState.partners || []).forEach(p => {
+                const sh = Number(p.shares || 0);
+                const ratio = totalShares > 0 ? sh / totalShares : 0;
+                const owedTotal = totalLoanAmount * ratio;
+                const paidTotal = repays.filter(r => r.partnerId === p.id).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+                const byCoverFund = { cap: 0, setup: 0, month: 0 };
+                loans.forEach(l => { byCoverFund[l.coverFund] = (byCoverFund[l.coverFund] || 0) + l.amount * ratio; });
+                repays.filter(r => r.partnerId === p.id).forEach(r => {
+                    const k = r.toFund || 'month';
+                    byCoverFund[k] = Math.max(0, (byCoverFund[k] || 0) - (Number(r.amount) || 0));
+                });
+                byPartner[p.id] = {
+                    owedTotal,
+                    paidTotal,
+                    remaining: Math.max(0, owedTotal - paidTotal),
+                    byCoverFund
+                };
+            });
+            return { loans, repays, totalLoanAmount, totalRepaidAmount, remainingTotal: Math.max(0, totalLoanAmount - totalRepaidAmount), byPartner };
+        }
+
+        function updateShortfallUI() {
+            const box = document.getElementById('txShortfallBox');
+            if (!box) return;
+            if (currentTxKind !== 'expense') { box.classList.add('hidden'); return; }
+            const fundSel = document.getElementById('txFundingSelect').value;
+            if (fundSel === 'personal' || fundSel === 'monthly') { box.classList.add('hidden'); return; }
+            const amt = Number(document.getElementById('txAmountInput').value) || 0;
+            if (amt <= 0) { box.classList.add('hidden'); return; }
+            const primaryKey = (fundSel === 'setup_direct' || fundSel === 'setup_borrow') ? 'setup' : 'cap';
+            const balances = getFundBalances(editingTxId);
+            const avail = Math.max(0, balances[primaryKey].available);
+            if (amt > avail) {
+                const deficit = amt - avail;
+                document.getElementById('txShortfallText').textContent =
+                    `المتاح في ${balances[primaryKey].name} هو ${formatCurrency(avail)} فقط، ويوجد نقص بمقدار ${formatCurrency(deficit)}. سيتم سحب العجز من الصندوق البديل وتسجيله مديونية على الأعضاء بنسبة أسهمهم.`;
+                const covSel = document.getElementById('txShortfallCoverSelect');
+                Array.from(covSel.options).forEach(o => { o.disabled = (o.value === primaryKey); });
+                if (covSel.value === primaryKey) covSel.value = (primaryKey === 'cap' ? 'month' : 'month');
+                box.classList.remove('hidden');
+            } else {
+                box.classList.add('hidden');
+            }
+            if (window.lucide) lucide.createIcons();
         }
 
         // =====================================================================
@@ -1118,6 +1263,16 @@
                 afterData();
             }, onErr));
 
+            unsubs.push(db.collection('settings').doc('dues').onSnapshot(s => {
+                appState.dues = (s.exists && s.data().months) || {};
+                afterData();
+            }, () => {}));
+
+            unsubs.push(db.collection('settings').doc('fundRepays').onSnapshot(s => {
+                appState.fundRepays = (s.exists && s.data().list) || [];
+                afterData();
+            }, () => {}));
+
             if (staff || listenStats) {
                 unsubs.push(db.collection('summary').doc('main').onSnapshot(s => {
                     appState.summary = s.exists ? s.data() : null;
@@ -1210,13 +1365,19 @@
         // =====================================================================
         // 5. FINANCIAL ENGINE (ONLY APPROVED TRANSACTIONS AFFECT BALANCES)
         // =====================================================================
-                function computeFin(partners, transactions) {
+        function computeFin(partners, transactions) {
             const totalShares = partners.reduce((s, p) => s + Number(p.shares || 0), 0);
             const totalCapital = partners.reduce((s, p) => s + Number(p.capitalPaid || 0), 0);
             const totalSetupFees = partners.reduce((s, p) => s + Number(p.setupFeePaid || 0), 0);
             let approvedRevenues = 0, approvedExpenses = 0, totalSlaughterCost = 0;
             let setupDirectSpent = 0, setupBorrowed = 0, sheepBought = 0, sheepSold = 0, sheepDead = 0;
+            let monthlyExpenses = 0, personalOwed = 0;
+            const personalBy = {};
             const categoryTotals = {};
+
+            const monthlyCollected = partners.reduce((s, p) => {
+                return s + Object.values(getPartnerMonthlyLog(p)).reduce((a, v) => a + (Number(v) || 0), 0);
+            }, 0);
 
             transactions.forEach(tx => {
                 if (tx.status !== 'approved') return;
@@ -1229,14 +1390,22 @@
                     sheepSold += sCount;
                     categoryTotals[tx.category] = (categoryTotals[tx.category] || 0) + amt;
                 } else if (tx.kind === 'expense') {
-                    // التعديل هنا: نضيف المبلغ لإجمالي المصروفات في كل الحالات
                     approvedExpenses += amt;
                     
-                    // تتبع مصدر الدفع (لصندوق التأسيس فقط)
-                    if (tx.fundingSource === 'setup_direct') {
+                    if (tx.paidFrom === 'personal') {
+                        personalOwed += amt;
+                        personalBy[tx.submittedBy] = (personalBy[tx.submittedBy] || 0) + amt;
+                    } else if (tx.fundingSource === 'setup_direct') {
                         setupDirectSpent += amt;
                     } else if (tx.fundingSource === 'setup_borrow') {
                         setupBorrowed += amt;
+                    } else if (tx.fundingSource === 'monthly') {
+                        monthlyExpenses += amt;
+                    }
+
+                    // إضافة أي عجز مسحوب من الدفعات الشهرية إلى مصاريف الدفعة الشهرية المستحقة
+                    if (tx.shortfall && tx.shortfall.coverFund === 'month') {
+                        monthlyExpenses += Number(tx.shortfall.deficit || 0);
                     }
                     
                     sheepBought += sCount;
@@ -1245,9 +1414,15 @@
                 }
             });
 
+            const shortfallStatus = getMemberShortfallStatus();
+
             return {
                 totalShares, totalCapital, totalSetupFees,
                 setupAvailable: totalSetupFees - setupDirectSpent - setupBorrowed,
+                setupBorrowed,
+                monthlyExpenses, monthlyCollected,
+                personalOwed, personalBy,
+                shortfallStatus,
                 approvedRevenues, approvedExpenses, totalSlaughterCost,
                 netProfit: approvedRevenues - totalSlaughterCost - approvedExpenses,
                 herdRemaining: Math.max(0, sheepBought - sheepSold - sheepDead),
@@ -1257,7 +1432,6 @@
 
         function calculateFinancials() {
             if (isStaffUser()) return computeFin(appState.partners, appState.transactions);
-            // العضو العادي: يقرأ الملخص العام الذي يحدّثه الأدمن/المدير (لا يرى عمليات غيره)
             const s = appState.summary;
             const me = currentUser();
             const categoryTotals = {};
@@ -1274,6 +1448,7 @@
                 herdRemaining: s ? s.herdRemaining : 0,
                 monthlyExpenses: s ? (s.monthlyExpenses || 0) : 0,
                 monthlyCollected: s ? (s.monthlyCollected || 0) : 0,
+                shortfallByPartner: (s && s.shortfallByPartner) || {},
                 categoryTotals
             };
         }
@@ -1292,11 +1467,16 @@
         function syncSummary() {
             if (!isStaffUser()) return;
             const fin = computeFin(appState.partners, appState.transactions);
+            const shortfallByPartner = {};
+            Object.keys(fin.shortfallStatus.byPartner || {}).forEach(pid => {
+                shortfallByPartner[pid] = fin.shortfallStatus.byPartner[pid].remaining;
+            });
             const payload = {
                 totalShares: fin.totalShares, totalCapital: fin.totalCapital, totalSetupFees: fin.totalSetupFees,
                 setupAvailable: fin.setupAvailable, approvedRevenues: fin.approvedRevenues,
                 approvedExpenses: fin.approvedExpenses, totalSlaughterCost: fin.totalSlaughterCost,
                 monthlyExpenses: fin.monthlyExpenses, monthlyCollected: fin.monthlyCollected,
+                shortfallByPartner,
                 netProfit: fin.netProfit, herdRemaining: fin.herdRemaining,
                 categoryList: Object.keys(fin.categoryTotals).map(k => ({ name: k, total: fin.categoryTotals[k] })),
                 roster: appState.partners.map(p => ({ id: p.id, name: p.name, contractAccepted: !!p.contractAccepted, signedAt: p.signedAt || '' }))
@@ -1367,7 +1547,6 @@
         }
 
         function renderMemberDashboard(currentUser, isPrivileged, fin) {
-            // STRICT PRIVACY: Regular member ONLY sees their own profile. Admin/Manager can inspect any member.
             const inspectBar = document.getElementById('adminInspectMemberBar');
             if (isPrivileged) {
                 inspectBar.classList.remove('hidden');
@@ -1387,7 +1566,6 @@
             const pShares = Number(targetPartner.shares || 0);
             const ratio = fin.totalShares > 0 ? (pShares / fin.totalShares) : 0;
 
-            // Calculate direct approved expenses paid by this member personally
             const directApprovedMemberExpenses = appState.transactions
                 .filter(t => t.status === 'approved' && t.submittedBy === targetPartner.id && t.kind === 'expense' && t.paidFrom === 'personal')
                 .reduce((sum, t) => sum + Number(t.amount || 0), 0);
@@ -1411,20 +1589,25 @@
             showEl('btnSheepBuy', isPrivileged || permOn(currentUser, 'addSheep'));
             showEl('btnSheepSell', isPrivileged || permOn(currentUser, 'addSheep'));
 
-            // المديونية: ما لم يدفعه العضو بعد
+            // حساب المديونية: المتبقي لرأس المال + التأسيس + الدفعة الشهرية + مديونية عجز الصناديق
             const dueCap = Math.max(0, pShares * SHARE_VALUE - capitalPaid);
             const dueSetup = Math.max(0, pShares * SETUP_FEE_PER_SHARE - setupFeePaid);
-            const monthlyPaid = Number(targetPartner.monthlyPaid || 0);
+            const monthlyPaid = Object.values(getPartnerMonthlyLog(targetPartner)).reduce((s, v) => s + (Number(v) || 0), 0);
             const dueMonthly = statsAllowed ? Math.max(0, (fin.monthlyExpenses || 0) * ratio - monthlyPaid) : 0;
-            const debtTotal = dueCap + dueSetup + dueMonthly;
+            const fundShortfallDebt = isPrivileged
+                ? ((fin.shortfallStatus && fin.shortfallStatus.byPartner[targetPartner.id]?.remaining) || 0)
+                : ((fin.shortfallByPartner && fin.shortfallByPartner[targetPartner.id]) || 0);
+
+            const debtTotal = dueCap + dueSetup + dueMonthly + fundShortfallDebt;
             showEl('cardBoxDebt', opt.showDebt !== false);
             document.getElementById('cardPartnerDebt').textContent = formatCurrency(debtTotal);
             const dParts = [];
-            if (dueCap > 0) dParts.push('رأس المال: ' + formatNumber(dueCap));
-            if (dueSetup > 0) dParts.push('رسوم التأسيس: ' + formatNumber(dueSetup));
-            if (dueMonthly > 0) dParts.push('الدفعة الشهرية: ' + formatNumber(dueMonthly));
+            if (dueCap > 0) dParts.push('رأس المال: ' + formatNumber(dueCap) + ' ر.س');
+            if (dueSetup > 0) dParts.push('رسوم التأسيس: ' + formatNumber(dueSetup) + ' ر.س');
+            if (dueMonthly > 0) dParts.push('الدفعة الشهرية المستحقة: ' + formatNumber(dueMonthly) + ' ر.س');
+            if (fundShortfallDebt > 0) dParts.push('مديونية تغطية عجز الصناديق: ' + formatNumber(fundShortfallDebt) + ' ر.س');
             document.getElementById('cardDebtDetail').textContent = dParts.length ? dParts.join(' • ') : 'لا توجد مبالغ متبقية عليك.';
-            const capShown = capitalPaid; // إظهار رأس المال المدفوع كما هو دون خصم مصاريف
+            const capShown = capitalPaid;
             document.getElementById('cardCapitalLabel').textContent = opt.capitalMode === 'remaining' ? 'المتبقي من رأس مالك (بعد حصتك من المصاريف)' : 'رأس المال المدفوع';
 
             document.getElementById('cardPartnerName').textContent = targetPartner.name;
@@ -1454,7 +1637,7 @@
             document.getElementById('statSetupAvailable').textContent = formatCurrency(fin.setupAvailable);
             document.getElementById('statNetProfit').textContent = formatCurrency(fin.netProfit);
 
-            // Pending Requests Submitted by This User (Hidden from other regular members)
+            // Pending Requests Submitted by This User
             const myPending = appState.transactions.filter(t => t.status === 'pending' && t.submittedBy === targetPartner.id);
             document.getElementById('myPendingCountBadge').textContent = myPending.length;
             const pendingListEl = document.getElementById('myPendingList');
@@ -1491,7 +1674,7 @@
                     </span>
                 `).join('');
 
-            // Member's Own Approved Transactions Feed (Privacy: regular member sees ONLY their own approved operations)
+            // Member's Own Approved Transactions Feed
             const memberApprovedTxs = appState.transactions
                 .filter(t => t.status === 'approved' && t.submittedBy === targetPartner.id)
                 .slice()
@@ -1578,6 +1761,7 @@
                                 </div>
                                 <div class="font-bold text-xs text-slate-800 mt-2">${esc(tx.category)} ${tx.sheepCount ? `(${Number(tx.sheepCount)} رأس)` : ''}</div>
                                 <p class="text-xs text-slate-600 mt-0.5">${esc(tx.note) || 'بدون وصف'}</p>
+                                ${tx.shortfall ? `<div class="mt-1 text-[10px] font-bold text-rose-700 bg-rose-100/80 px-2 py-1 rounded-lg">عجز ${formatCurrency(tx.shortfall.deficit)} يُغطى من ${esc(tx.shortfall.coverFundName || '')} (مديونية على الأعضاء)</div>` : ''}
                                 <div class="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
                                     <span>مُرسل الطلب: <strong>${esc(submitter)}</strong></span>
                                     ${tx.receiptImg ? `<button onclick="viewReceipt('${tx.id}')" class="text-blue-700 font-bold underline flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> معاينة الإيصال</button>` : '<span class="text-slate-400">بدون إيصال</span>'}
@@ -1596,7 +1780,7 @@
                 }).join('');
             }
 
-            // 2. Members Management Cards (Name, National ID, PIN, Shares, Role)
+            // 2. Members Management Cards
             const membersEl = document.getElementById('adminMembersCards');
             membersEl.innerHTML = appState.partners.map(p => {
                 const pct = fin.totalShares > 0 ? ((p.shares / fin.totalShares) * 100).toFixed(1) : '0.0';
@@ -1683,6 +1867,7 @@
                             <div>
                                 <span class="font-bold text-slate-800">${esc(tx.category)}</span>
                                 <span class="text-slate-500 block text-[11px]">${esc(tx.note) || ''} • <strong class="text-slate-700">${esc(submitter)}</strong> (${esc(tx.date)})</span>
+                                ${tx.shortfall ? `<span class="text-[10px] text-rose-700 font-bold block">تغطية عجز ${formatCurrency(tx.shortfall.deficit)} من ${esc(tx.shortfall.coverFundName || '')}</span>` : ''}
                                 ${tx.receiptImg ? `<button onclick="viewReceipt('${tx.id}')" class="text-[11px] text-blue-600 font-bold underline mt-0.5">عرض الإيصال</button>` : ''}
                             </div>
                             <strong class="font-cairo font-extrabold ${isRev ? 'text-emerald-700' : 'text-rose-600'} shrink-0">
@@ -1709,7 +1894,7 @@
         }
 
         // =====================================================================
-        // 7. ADMIN & MANAGER ACTIONS (كلها تُكتب في قاعدة البيانات المشتركة)
+        // 7. ADMIN & MANAGER ACTIONS
         // =====================================================================
         function approveTransaction(id) {
             db.collection('transactions').doc(id).update({ status: 'approved', approvedBy: currentUserId, approvedAt: Date.now() })
@@ -1866,6 +2051,7 @@
             setV('txDateInput', isoLocal(new Date()));
             setV('txFundingSelect', 'operational');
             document.getElementById('txCustomOtherGroup').classList.add('hidden');
+            document.getElementById('txShortfallBox').classList.add('hidden');
 
             const me = appState.partners.find(p => p.id === currentUserId);
             const isPrivileged = (me?.role === 'admin' || me?.role === 'manager');
@@ -1920,7 +2106,9 @@
                 }
                 setV('txFundingSelect', t.paidFrom === 'personal' ? 'personal' : (t.fundingSource && t.fundingSource !== 'revenue' ? t.fundingSource : 'operational'));
                 setV('txNoteInput', t.note || '');
+                if (t.shortfall && t.shortfall.coverFund) setV('txShortfallCoverSelect', t.shortfall.coverFund);
             }
+            updateShortfallUI();
             openModal('transactionModal');
         }
 
@@ -1943,6 +2131,7 @@
                 if (appState.sheepTypes.includes(tv)) tSel.value = tv;
                 if (appState.sheepGenders.includes(gv)) gSel.value = gv;
             }
+            updateShortfallUI();
         }
 
         function syncSheepPrice(src) {
@@ -1956,6 +2145,8 @@
                 if (u) tEl.value = r2(u * q);
                 else if (t && q > 0) uEl.value = r2(t / q);
             }
+            document.getElementById('txAmountInput').value = tEl.value || '';
+            updateShortfallUI();
         }
 
         function handleReceiptUpload(event) {
@@ -1966,7 +2157,6 @@
             reader.onload = function(e) {
                 const img = new Image();
                 img.onload = function() {
-                    // Compress image via Canvas so localStorage handles many receipts smoothly
                     const canvas = document.createElement('canvas');
                     const MAX_WIDTH = 700;
                     const scale = Math.min(1, MAX_WIDTH / img.width);
@@ -2035,6 +2225,24 @@
                 return;
             }
 
+            // التحقق من وجود عجز في رأس المال أو رسوم التأسيس وتسجيل سحبه من الصندوق البديل
+            let shortfallObj = null;
+            if (currentTxKind === 'expense' && fundSel !== 'personal' && fundSel !== 'monthly') {
+                const primaryKey = (fundSel === 'setup_direct' || fundSel === 'setup_borrow') ? 'setup' : 'cap';
+                const balances = getFundBalances(editingTxId);
+                const avail = Math.max(0, balances[primaryKey].available);
+                if (amount > avail) {
+                    const coverKey = document.getElementById('txShortfallCoverSelect').value || 'month';
+                    const fundTitles = { cap: 'صندوق رأس المال', setup: 'صندوق رسوم التأسيس', month: 'صندوق الدفعات الشهرية' };
+                    shortfallObj = {
+                        primaryFund: primaryKey,
+                        coverFund: coverKey,
+                        coverFundName: fundTitles[coverKey] || 'صندوق الدفعات الشهرية',
+                        deficit: Math.round((amount - avail) * 100) / 100
+                    };
+                }
+            }
+
             const isPrivileged = isStaffUser();
             const fields = {
                 kind: currentTxKind,
@@ -2057,8 +2265,10 @@
                 const upd = Object.assign({}, fields);
                 upd.sheep = sheepObj ? sheepObj : (old.sheep ? FV.delete() : undefined);
                 upd.sheepSale = saleObj ? saleObj : (old.sheepSale ? FV.delete() : undefined);
+                upd.shortfall = shortfallObj ? shortfallObj : (old.shortfall ? FV.delete() : undefined);
                 if (upd.sheep === undefined) delete upd.sheep;
                 if (upd.sheepSale === undefined) delete upd.sheepSale;
+                if (upd.shortfall === undefined) delete upd.shortfall;
                 db.collection('transactions').doc(editingTxId).update(upd).then(() => {
                     closeModal('transactionModal');
                     showToast('تم حفظ تعديل العملية');
@@ -2073,11 +2283,12 @@
             });
             if (sheepObj) newTx.sheep = sheepObj;
             if (saleObj) newTx.sheepSale = saleObj;
+            if (shortfallObj) newTx.shortfall = shortfallObj;
 
             db.collection('transactions').add(newTx).then(() => {
                 closeModal('transactionModal');
                 showToast(isPrivileged
-                    ? 'تم اعتماد العملية وإضافتها للسجل العام'
+                    ? (shortfallObj ? 'تم اعتماد العملية وسحب العجز من الصندوق البديل وتسجيل المديونية' : 'تم اعتماد العملية وإضافتها للسجل العام')
                     : 'تم إرسال الطلب للإدارة، وسيظهر في صفحتك بعد الموافقة');
             }).catch(dbError);
         }
@@ -2230,7 +2441,9 @@
         }
         function srcText(t) {
             if (t.paidFrom === 'personal') return 'من حسابه الشخصي';
-            return SRC_LABEL[t.fundingSource] || 'من رأس المال';
+            const base = SRC_LABEL[t.fundingSource] || 'من رأس المال';
+            if (t.shortfall) return `${base} + عجز ${formatNumber(t.shortfall.deficit)} من ${t.shortfall.coverFundName || 'صندوق آخر'}`;
+            return base;
         }
         const SRC_LABEL = { operational: 'من رأس المال', monthly: 'من الدفعة الشهرية', setup_direct: 'من رسوم التأسيس', setup_borrow: 'سلفة من رسوم التأسيس' };
 
@@ -2502,19 +2715,23 @@
         function renderSettlement(box) {
             document.getElementById('rpCatPills').innerHTML = '<span class="text-[11px] text-slate-400">تقرير التسوية يعرض الوضع الحالي ولا يتأثر بالفترة أو البنود.</span>';
             const fin = computeFin(appState.partners, appState.transactions);
+            const sf = fin.shortfallStatus;
             const rows = appState.partners.map(p => {
                 const sh = Number(p.shares || 0);
                 const reqCap = sh * SHARE_VALUE, reqSetup = sh * SETUP_FEE_PER_SHARE;
                 const remCap = Math.max(0, reqCap - Number(p.capitalPaid || 0));
                 const remSetup = Math.max(0, reqSetup - Number(p.setupFeePaid || 0));
                 const ratio = fin.totalShares > 0 ? sh / fin.totalShares : 0;
-                const remMonthly = Math.max(0, fin.monthlyExpenses * ratio - Number(p.monthlyPaid || 0));
-                return { id: p.id, name: p.name, sh, remCap, remSetup, remMonthly, due: remCap + remSetup + remMonthly };
+                const paidMonthly = Object.values(getPartnerMonthlyLog(p)).reduce((s, v) => s + (Number(v) || 0), 0);
+                const remMonthly = Math.max(0, fin.monthlyExpenses * ratio - paidMonthly);
+                const remShortfall = (sf.byPartner[p.id]?.remaining) || 0;
+                return { id: p.id, name: p.name, sh, remCap, remSetup, remMonthly, remShortfall, due: remCap + remSetup + remMonthly + remShortfall };
             });
             const totCap = rows.reduce((a, r) => a + r.remCap, 0);
             const totSetup = rows.reduce((a, r) => a + r.remSetup, 0);
             const totMonthly = rows.reduce((a, r) => a + r.remMonthly, 0);
-            const totDue = totCap + totSetup + totMonthly;
+            const totShortfall = rows.reduce((a, r) => a + r.remShortfall, 0);
+            const totDue = totCap + totSetup + totMonthly + totShortfall;
             const targetCap = fin.totalShares * SHARE_VALUE, targetSetup = fin.totalShares * SETUP_FEE_PER_SHARE;
             const capNote = rows.filter(r => r.remCap > 0).map(r => `المتبقي ${formatNumber(r.remCap)} ريال على ${esc(r.name)}`).join('، ') || 'تم سداد رأس المال بالكامل';
             const setupNote = rows.filter(r => r.remSetup > 0).map(r => `${esc(r.name)}: ${formatNumber(r.remSetup)}`).join('، ') || 'تم سداد رسوم التأسيس بالكامل';
@@ -2530,9 +2747,9 @@
                 <div class="text-[11px] text-slate-500">كشف مفصل بالمستحقات المتبقية على الشركاء والديون والمصاريف المطلوبة (تاريخ ${new Date().toLocaleDateString('ar-SA')})</div>
 
                 <div class="text-xs font-bold text-emerald-800 pt-2">أولاً: مستحقات الشركاء المتبقية</div>
-                <div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-slate-500 border-b-2 border-slate-300">${th('اسم الشريك')}${th('الأسهم', 'text-center')}${th('المتبقي لرأس المال', 'text-left')}${th('المتبقي لمبلغ التأسيس', 'text-left')}${th('المتبقي للدفعة الشهرية', 'text-left')}${th('إجمالي المطلوب تحصيله', 'text-left')}${th('الحالة', 'text-center')}</tr></thead><tbody>
-                    ${rows.map(r => `<tr class="border-b border-slate-100"><td class="py-2 font-bold text-slate-800">${esc(r.name)}</td><td class="text-center">${r.sh}</td><td class="text-left whitespace-nowrap">${money(r.remCap)}</td><td class="text-left whitespace-nowrap">${money(r.remSetup)}</td><td class="text-left whitespace-nowrap">${money(r.remMonthly)}</td><td class="text-left whitespace-nowrap font-bold">${money(r.due)}</td><td class="text-center font-bold ${r.due > 0 ? 'text-rose-600' : 'text-emerald-700'}">${r.due > 0 ? 'مستحق' : 'مسدَّد'}</td></tr>`).join('')}
-                    <tr class="border-t-2 border-slate-300 font-extrabold"><td class="py-2">إجمالي المستحقات المطلوبة</td><td></td><td class="text-left whitespace-nowrap">${money(totCap)}</td><td class="text-left whitespace-nowrap">${money(totSetup)}</td><td class="text-left whitespace-nowrap">${money(totMonthly)}</td><td class="text-left whitespace-nowrap">${money(totDue)}</td><td class="text-center">-</td></tr>
+                <div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-slate-500 border-b-2 border-slate-300">${th('اسم الشريك')}${th('الأسهم', 'text-center')}${th('رأس المال', 'text-left')}${th('التأسيس', 'text-left')}${th('الدفعة الشهرية', 'text-left')}${th('مديونية عجز الصناديق', 'text-left')}${th('إجمالي المطلوب', 'text-left')}${th('الحالة', 'text-center')}</tr></thead><tbody>
+                    ${rows.map(r => `<tr class="border-b border-slate-100"><td class="py-2 font-bold text-slate-800">${esc(r.name)}</td><td class="text-center">${r.sh}</td><td class="text-left whitespace-nowrap">${money(r.remCap)}</td><td class="text-left whitespace-nowrap">${money(r.remSetup)}</td><td class="text-left whitespace-nowrap">${money(r.remMonthly)}</td><td class="text-left whitespace-nowrap text-rose-700">${money(r.remShortfall)}</td><td class="text-left whitespace-nowrap font-bold">${money(r.due)}</td><td class="text-center font-bold ${r.due > 0 ? 'text-rose-600' : 'text-emerald-700'}">${r.due > 0 ? 'مستحق' : 'مسدَّد'}</td></tr>`).join('')}
+                    <tr class="border-t-2 border-slate-300 font-extrabold"><td class="py-2">إجمالي المستحقات المطلوبة</td><td></td><td class="text-left whitespace-nowrap">${money(totCap)}</td><td class="text-left whitespace-nowrap">${money(totSetup)}</td><td class="text-left whitespace-nowrap">${money(totMonthly)}</td><td class="text-left whitespace-nowrap text-rose-700">${money(totShortfall)}</td><td class="text-left whitespace-nowrap">${money(totDue)}</td><td class="text-center">-</td></tr>
                 </tbody></table></div>
 
                 <div class="text-xs font-bold text-emerald-800 pt-3">ثانياً: ملخص الموقف المالي والالتزامات الخارجية</div>
@@ -2542,26 +2759,26 @@
                     ${sumRow('مبلغ التأسيس الأساسي', money(targetSetup), `${fin.totalShares} سهم × ${formatNumber(SETUP_FEE_PER_SHARE)} ريال`)}
                     ${sumRow('المسدد للتأسيس', money(fin.totalSetupFees), setupNote)}
                     ${sumRow('الموجود حالياً في حساب التأسيس', money(fin.setupAvailable), 'المسدد للتأسيس − المصروف منه − السلف المسحوبة')}
-                    ${sumRow('دين رأس المال لصالح حساب التأسيس', money(fin.setupBorrowed), 'مبالغ سُحبت من التأسيس كسلفة مؤقتة وتُسدَّد من رأس المال')}
+                    ${sumRow('مديونيات تغطية عجز الصناديق المسحوبة', money(totShortfall), 'مبالغ سُحبت من صندوق آخر لتغطية عجز رأس المال أو التأسيس وتُسدد من الأعضاء')}
                     ${sumRow('الدفعات الشهرية المحصّلة', money(fin.monthlyCollected), 'المصروف منها: ' + formatNumber(fin.monthlyExpenses) + ' • الرصيد: ' + formatNumber(fin.monthlyCollected - fin.monthlyExpenses))}
                     ${sumRow('مصاريف المشروع المديون بها', money(fin.personalOwed), owedNote)}
                 </tbody></table></div>
 
                 <div class="text-xs font-bold text-emerald-800 pt-3">ثالثاً: صافي الموقف بعد التسوية والسداد الكامل</div>
                 <div class="overflow-x-auto"><table class="w-full text-xs"><tbody>
-                    ${sumRow('إجمالي المستحقات المطلوبة من الشركاء', money(totDue), `تحصيل (${formatNumber(totSetup)} تأسيس + ${formatNumber(totCap)} رأس مال + ${formatNumber(totMonthly)} شهري)`)}
+                    ${sumRow('إجمالي المستحقات المطلوبة من الشركاء', money(totDue), `تحصيل (${formatNumber(totSetup)} تأسيس + ${formatNumber(totCap)} رأس مال + ${formatNumber(totMonthly)} شهري + ${formatNumber(totShortfall)} عجز صناديق)`)}
                     ${sumRow('يضاف: النقد الحالي في حساب التأسيس', money(fin.setupAvailable), 'رصيد جاهز')}
                     ${sumRow('يخصم: سداد المصاريف المديون بها', '-' + money(fin.personalOwed), 'سداد لأصحاب الدفع الشخصي')}
                     <tr class="border-t-2 border-slate-300 ${net >= 0 ? 'text-emerald-700' : 'text-rose-600'} font-extrabold"><td class="py-2">الصافي المتوقع بعد التسوية</td><td class="text-left font-cairo whitespace-nowrap">${money(net)}</td><td class="text-[11px]">مستحقات الشركاء + رصيد التأسيس − المصاريف المديون بها</td></tr>
                 </tbody></table></div>`;
 
             const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-            const lines = [['اسم الشريك', 'الأسهم', 'المتبقي لرأس المال', 'المتبقي لمبلغ التأسيس', 'المتبقي للدفعة الشهرية', 'إجمالي المطلوب', 'الحالة'].map(q).join(',')];
-            rows.forEach(r => lines.push([r.name, r.sh, r.remCap, r.remSetup, r.remMonthly, r.due, r.due > 0 ? 'مستحق' : 'مسدد'].map(q).join(',')));
-            lines.push(['إجمالي المستحقات', '', totCap, totSetup, totMonthly, totDue, ''].map(q).join(','));
+            const lines = [['اسم الشريك', 'الأسهم', 'المتبقي لرأس المال', 'المتبقي لمبلغ التأسيس', 'المتبقي للدفعة الشهرية', 'مديونية عجز الصناديق', 'إجمالي المطلوب', 'الحالة'].map(q).join(',')];
+            rows.forEach(r => lines.push([r.name, r.sh, r.remCap, r.remSetup, r.remMonthly, r.remShortfall, r.due, r.due > 0 ? 'مستحق' : 'مسدد'].map(q).join(',')));
+            lines.push(['إجمالي المستحقات', '', totCap, totSetup, totMonthly, totShortfall, totDue, ''].map(q).join(','));
             lines.push('');
             [['رأس المال المستهدف', targetCap], ['رأس المال المدفوع فعليا', fin.totalCapital], ['مبلغ التأسيس الأساسي', targetSetup], ['المسدد للتأسيس', fin.totalSetupFees],
-             ['الموجود في حساب التأسيس', fin.setupAvailable], ['دين رأس المال لصالح التأسيس', fin.setupBorrowed], ['مصاريف المشروع المديون بها', fin.personalOwed], ['الصافي المتوقع بعد التسوية', net]]
+             ['الموجود في حساب التأسيس', fin.setupAvailable], ['مديونيات عجز الصناديق', totShortfall], ['مصاريف المشروع المديون بها', fin.personalOwed], ['الصافي المتوقع بعد التسوية', net]]
                 .forEach(([a, b]) => lines.push([a, b].map(q).join(',')));
             lastReport = { kind: 'settlement', rows: [], csvLines: lines, range: { label: 'تقرير التسوية المالية' } };
         }
@@ -2615,6 +2832,7 @@
             initReportControls();
             startAuth();
         };
+
 /* ===== دفعة الشراء: رقم + بائع + ذكور/إناث + تسعير مختلف ===== */
 (function () {
   const $ = id => document.getElementById(id);
@@ -2627,7 +2845,6 @@
     } catch (e) { return 'ش-' + Date.now().toString().slice(-5); }
   }
 
-  // يجد حقل النموذج الأصلي من عنوانه
   function fieldByLabel(txt) {
     const l = Array.from(document.querySelectorAll('label')).find(e => e.textContent.trim().indexOf(txt) === 0);
     if (!l) return null;
@@ -2764,7 +2981,7 @@
   };
 })();
 
-        /* ===== تنظيف الملخص من القيم undefined ===== */
+/* ===== تنظيف الملخص من القيم undefined ===== */
 (function () {
   const DR = firebase.firestore.DocumentReference.prototype;
   const o = DR.set;
@@ -2785,13 +3002,14 @@
     return o.apply(this, a);
   };
 })();
-        /* ===== v3: مصروفات متعددة بعملية واحدة + المشتري + إخفاء الرؤوس/الراتب + زر راتب العامل ===== */
+
+/* ===== مصروفات متعددة بعملية واحدة + المشتري + إخفاء الرؤوس في المصروفات (بدون إخفاء راتب العامل) ===== */
 (function () {
   const $ = id => document.getElementById(id);
   const st = 'width:100%;border:1px solid #e2e8f0;border-radius:12px;padding:8px;background:#fff;font-size:13px;margin-top:3px';
   const r2 = n => Math.round(n * 100) / 100;
   const fmt = n => Number(n).toLocaleString('en');
-  let salary = false, programmatic = false, partners = null;
+  let partners = null;
 
   const modal = () => $('transactionModal');
   function labelEl(txt) {
@@ -2814,7 +3032,6 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  /* ---------- الشركاء (للأدمن/المدير فقط) ---------- */
   function loadPartners() {
     if (partners !== null || typeof db === 'undefined' || !db) return;
     partners = [];
@@ -2823,20 +3040,6 @@
       .catch(() => { partners = []; });
   }
 
-  /* ---------- راتب العامل: إخفاؤه من القائمة العادية ---------- */
-  function salaryFilter(sel) {
-    if (!sel) return;
-    const opts = Array.from(sel.options);
-    const sal = opts.filter(o => /راتب/.test(o.text));
-    if (!sal.length) return;
-    opts.forEach(o => { const show = salary ? sal.includes(o) : !sal.includes(o); o.hidden = !show; o.disabled = !show; });
-    if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) {
-      const f = opts.find(o => !o.disabled);
-      if (f) setVal(sel, f.value);
-    }
-  }
-
-  /* ---------- أسطر البنود ---------- */
   function rowHtml() {
     const sel = fieldByLabel('اختر البند');
     const opts = sel ? Array.from(sel.options).filter(o => !o.disabled)
@@ -2879,7 +3082,6 @@
     }
   }
 
-  /* ---------- بناء الواجهة داخل النافذة ---------- */
   function apply() {
     const m = modal(), t = $('txModalTitle');
     if (!m || !t || m.classList.contains('hidden')) {
@@ -2891,20 +3093,16 @@
     const isAdd = title.indexOf('إضافة مصروف') === 0;
     const isBuy = isExp || title.indexOf('شراء') !== -1;
 
-    // إخفاء "عدد الرؤوس (إن وجد)" في المصروفات فقط
     const hc = labelEl('عدد الرؤوس (إن وجد');
     if (hc && hc.parentElement) {
       hc.parentElement.style.display = isExp ? 'none' : '';
       if (hc.parentElement.parentElement) hc.parentElement.parentElement.style.gridTemplateColumns = isExp ? '1fr' : '';
     }
-    // إخفاء/إظهار بند الراتب (عند الإضافة فقط حتى لا نغيّر عملية قديمة)
-    if (isAdd) salaryFilter(fieldByLabel('اختر البند'));
 
     const lbl = labelEl('من أين دفعت');
     if (!lbl || !lbl.parentElement) return;
     const anchor = lbl.parentElement;
 
-    // اختيار الشريك المشتري
     if (isBuy && partners && partners.length && !$('byBox')) {
       const w = document.createElement('div');
       w.id = 'byBox'; w.style.cssText = 'margin:10px 0';
@@ -2915,8 +3113,7 @@
     }
     if (!isBuy && $('byBox')) $('byBox').remove();
 
-    // صندوق البنود المتعددة
-    if (isAdd && !salary && !$('exBox')) {
+    if (isAdd && !$('exBox')) {
       const w = document.createElement('div');
       w.id = 'exBox'; w.style.cssText = 'margin:10px 0';
       w.innerHTML = `
@@ -2939,40 +3136,17 @@
         }
       });
     }
-    if ((!isAdd || salary) && $('exBox')) $('exBox').remove();
+    if (!isAdd && $('exBox')) $('exBox').remove();
   }
-
-  /* ---------- زر راتب العامل ---------- */
-  const expBtn = () => Array.from(document.querySelectorAll('button'))
-    .find(b => b.id !== 'salaryBtn' && !b.closest('#transactionModal') && /إضافة مصروف/.test(b.textContent));
-  function addSalaryBtn() {
-    if ($('salaryBtn')) return;
-    const eb = expBtn(); if (!eb) return;
-    const b = document.createElement('button');
-    b.id = 'salaryBtn'; b.type = 'button'; b.className = eb.className;
-    b.style.backgroundImage = 'none'; b.style.background = '#d97706'; b.style.color = '#fff';
-    b.textContent = '+ راتب العامل';
-    eb.insertAdjacentElement('afterend', b);
-  }
-  document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('button'); if (!b) return;
-    if (b.id === 'salaryBtn') {
-      salary = true; const eb = expBtn();
-      if (eb) { programmatic = true; eb.click(); programmatic = false; }
-    } else if (!programmatic && !b.closest('#transactionModal') && /إضافة مصروف/.test(b.textContent)) {
-      salary = false;
-    }
-  }, true);
 
   let pend = false;
   function schedule() {
     if (pend) return; pend = true;
-    requestAnimationFrame(() => { pend = false; loadPartners(); addSalaryBtn(); apply(); });
+    requestAnimationFrame(() => { pend = false; loadPartners(); apply(); });
   }
   new MutationObserver(schedule).observe(document.body,
     { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
-  /* ---------- عند الحفظ: عملية واحدة + المشتري ---------- */
   function buyer(d) {
     const s = $('byPartner');
     if (!s || !s.value || !d || typeof d !== 'object' || Array.isArray(d)) return d;
@@ -3007,7 +3181,8 @@
   };
   schedule();
 })();
-        /* ===== دفعات شهرية: سجل لكل شهر + جمعها في إجمالي ما دفعته ===== */
+
+/* ===== دفعات شهرية: سجل لكل شهر + جمعها في إجمالي ما دفعته ===== */
 (function () {
   const $ = id => document.getElementById(id);
   const ym = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -3057,7 +3232,6 @@
     requestAnimationFrame(() => { pend = false; if ($('cardPartnerTotalPaid')) { start(); fix(); } });
   }).observe(document.body, { childList: true, subtree: true });
 
-  /* عند حفظ الشريك: سجّل المبلغ باسم الشهر الحالي */
   const DR = firebase.firestore.DocumentReference.prototype;
   const oSet = DR.set, oUpd = DR.update;
   const isP = p => String(p || '').indexOf('partners/') === 0;
@@ -3087,7 +3261,8 @@
     return oSet.apply(this, a);
   };
 })();
-        /* ===== إخفاء زر الوثيقة + عرض وقت آخر تحديث ===== */
+
+/* ===== إخفاء زر الوثيقة + عرض وقت آخر تحديث ===== */
 (function () {
   function hideDoc() {
     document.querySelectorAll('button,a').forEach(b => {
@@ -3108,7 +3283,8 @@
   f.textContent = 'آخر تحديث للصفحة: ' + s;
   document.body.appendChild(f);
 })();
-        /* ===== شاشة الصناديق v2: دين الصندوق للأعضاء + سداد + مبلغ شهري مقترح ===== */
+
+/* ===== شاشة الصناديق v3: تغطية العجز + مديونية الأعضاء + السداد والإرجاع للصندوق + الدفع الشهري المستحق ===== */
 (function () {
   const CAP_PER_SHARE = 10000, SETUP_PER_SHARE = 500, MONTHLY_IS_PER_SHARE = true;
   const FUNDS = { cap: 'رأس المال', setup: 'رسوم التأسيس', month: 'الدفعات الشهرية' };
@@ -3116,14 +3292,6 @@
   const fmt = n => Number(n || 0).toLocaleString('en');
   const ym = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 
-  function fundOf(t) {
-      if (t.sheep || /شراء\s*[أا]غنام/.test(t.category || '')) return 'cap';
-    const s = String(t.fundingSource || '');
-    if (/setup/.test(s)) return 'setup';
-    if (/operat|month/.test(s)) return 'month';
-    if (/cap/.test(s)) return 'cap';
-    return (t.sheep || /شراء أغنام/.test(t.category || '')) ? 'cap' : 'month';
-  }
   const isPersonal = t => !!t.paidFrom && t.paidFrom !== 'fund';
   function logOf(p) {
     const l = Object.assign({}, p.monthlyLog || {});
@@ -3132,26 +3300,43 @@
   }
   const approved = () => (appState.transactions || []).filter(t => t.status === 'approved' && t.kind === 'expense');
 
-  function compute(P, dues, repay) {
-    const F = {}; Object.keys(FUNDS).forEach(k => F[k] = { inn: 0, out: 0, pers: 0, rep: 0 });
+  function compute(P, dues, repay, fundRepays) {
+    const F = {}; Object.keys(FUNDS).forEach(k => F[k] = { inn: 0, out: 0, pers: 0, rep: 0, loanOut: 0, loanBack: 0 });
     const owed = {};
     approved().forEach(t => {
-      const k = fundOf(t), a = Number(t.amount) || 0;
+      const a = Number(t.amount) || 0;
       if (isPersonal(t)) {
+        const k = classifyFundOfTx(t);
         F[k].pers += a;
         const o = owed[t.submittedBy] = owed[t.submittedBy] || { paid: 0, rep: 0 }; o.paid += a;
-      } else F[k].out += a;
+      } else if (t.shortfall && Number(t.shortfall.deficit) > 0) {
+        const pk = t.shortfall.primaryFund || classifyFundOfTx(t);
+        const ck = t.shortfall.coverFund || 'month';
+        const cov = Math.min(a, Number(t.shortfall.deficit) || 0);
+        F[pk].out += Math.max(0, a - cov);
+        F[ck].loanOut += cov;
+      } else {
+        const k = classifyFundOfTx(t);
+        F[k].out += a;
+      }
     });
     repay.forEach(r => {
       const a = Number(r.a) || 0;
       (F[r.f] || F.month).rep += a;
       const o = owed[r.p] = owed[r.p] || { paid: 0, rep: 0 }; o.rep += a;
     });
+    (fundRepays || []).forEach(r => {
+      const a = Number(r.amount) || 0;
+      const k = r.toFund || 'month';
+      if (F[k]) F[k].loanBack += a;
+    });
     P.forEach(p => {
       F.cap.inn += Number(p.capitalPaid) || 0;
       F.setup.inn += Number(p.setupFeePaid) || 0;
       F.month.inn += Object.values(logOf(p)).reduce((s, v) => s + (Number(v) || 0), 0);
     });
+
+    const sfStatus = getMemberShortfallStatus();
     const debts = P.map(p => {
       const sh = Number(p.shares) || 0, lg = logOf(p);
       const capD = Math.max(0, sh * CAP_PER_SHARE - (Number(p.capitalPaid) || 0));
@@ -3162,36 +3347,62 @@
         const rest = Math.max(0, need - (Number(lg[m]) || 0));
         if (rest > 0) { months.push(m + ': ' + fmt(rest)); monD += rest; }
       });
-      return { name: p.name, sh, capD, setD, monD, months, total: capD + setD + monD };
+      const sfRec = sfStatus.byPartner[p.id] || { owedTotal: 0, paidTotal: 0, remaining: 0, byCoverFund: {} };
+      return {
+        id: p.id, name: p.name, sh, capD, setD, monD, months,
+        sfOwed: sfRec.owedTotal, sfPaid: sfRec.paidTotal, sfRem: sfRec.remaining, sfByFund: sfRec.byCoverFund,
+        total: capD + setD + monD + sfRec.remaining
+      };
     });
-    return { F, owed, debts };
+    return { F, owed, debts, sfStatus };
   }
 
   function suggest(P, m) {
-    const sum = approved().filter(t => fundOf(t) === 'month' && (t.txDate || '').slice(0, 7) === m)
-      .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    let sum = 0;
+    approved().forEach(t => {
+      if ((t.txDate || '').slice(0, 7) !== m) return;
+      if (t.shortfall && t.shortfall.coverFund === 'month') {
+        sum += Number(t.shortfall.deficit) || 0;
+      } else if (!t.shortfall && classifyFundOfTx(t) === 'month') {
+        sum += Number(t.amount) || 0;
+      }
+    });
     const sh = P.reduce((s, p) => s + (Number(p.shares) || 0), 0);
     return { sum, per: sh ? Math.ceil(sum / sh) : 0 };
   }
 
-  function render(P, dues, repay) {
+  function render(P, dues, repay, fundRepays) {
     const old = $('fundsOverlay'); if (old) old.remove();
-    const r = compute(P, dues, repay);
+    const r = compute(P, dues, repay, fundRepays);
     const nameOf = id => (P.find(p => p.id === id) || {}).name || id;
     const box = k => {
-      const f = r.F[k], left = f.inn - f.out - f.rep, debt = f.pers - f.rep, net = left - debt;
+      const f = r.F[k];
+      const left = f.inn - f.out - f.rep - f.loanOut + f.loanBack;
+      const debt = f.pers - f.rep;
+      const loanPending = Math.max(0, f.loanOut - f.loanBack);
+      const net = left - debt + loanPending;
       return `<div style="flex:1;min-width:200px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;padding:10px;font-size:12px;line-height:1.9">
         <div style="font-weight:bold;font-size:13px">${FUNDS[k]}</div>
         الداخل: <b>${fmt(f.inn)}</b><br>
-        مصروف من الصندوق: <b style="color:#e11d48">${fmt(f.out)}</b><br>
+        مصروف مباشر من الصندوق: <b style="color:#e11d48">${fmt(f.out)}</b><br>
+        ${f.loanOut > 0 ? `مسحوب لتغطية عجز صندوق آخر: <b style="color:#b45309">${fmt(f.loanOut)}</b> (مرجوع: ${fmt(f.loanBack)})<br>` : ''}
         مصروف دفعه أعضاء من جيبهم: <b>${fmt(f.pers)}</b><br>
         سُدد للأعضاء: <b>${fmt(f.rep)}</b><br>
-        الرصيد الفعلي: <b style="color:${left < 0 ? '#e11d48' : '#047857'}">${fmt(left)}</b><br>
+        الرصيد الفعلي المتاح: <b style="color:${left < 0 ? '#e11d48' : '#047857'}">${fmt(left)}</b><br>
+        ${loanPending > 0 ? `مستحق للصندوق عند الأعضاء (عجز): <b style="color:#0369a1">${fmt(loanPending)}</b><br>` : ''}
         دين الصندوق للأعضاء: <b style="color:${debt > 0 ? '#e11d48' : '#047857'}">${fmt(debt)}</b><br>
-        الصافي بعد الديون: <b style="color:${net < 0 ? '#e11d48' : '#047857'}">${fmt(net)} ر.س</b></div>`;
+        الصافي بعد التسويات: <b style="color:${net < 0 ? '#e11d48' : '#047857'}">${fmt(net)} ر.س</b></div>`;
     };
     const dueRows = Object.keys(dues).sort().map(m => `<span style="background:#ecfdf5;border-radius:8px;padding:2px 8px;font-size:12px">${m}: ${fmt(dues[m])}</span>`).join(' ') || '<span style="font-size:12px;color:#94a3b8">لم تُحدَّد مبالغ شهرية بعد</span>';
-    const debtRows = r.debts.map(d => `<tr style="border-top:1px solid #e2e8f0"><td style="padding:6px">${d.name}</td><td style="text-align:center">${d.sh}</td><td style="text-align:center">${fmt(d.capD)}</td><td style="text-align:center">${fmt(d.setD)}</td><td style="text-align:center">${fmt(d.monD)}<div style="font-size:10px;color:#94a3b8">${d.months.join(' | ')}</div></td><td style="text-align:center;font-weight:bold;color:${d.total > 0 ? '#e11d48' : '#047857'}">${fmt(d.total)}</td></tr>`).join('');
+    const debtRows = r.debts.map(d => `<tr style="border-top:1px solid #e2e8f0">
+      <td style="padding:6px;font-weight:bold">${d.name}</td>
+      <td style="text-align:center">${d.sh}</td>
+      <td style="text-align:center">${fmt(d.capD)}</td>
+      <td style="text-align:center">${fmt(d.setD)}</td>
+      <td style="text-align:center">${fmt(d.monD)}<div style="font-size:10px;color:#94a3b8">${d.months.join(' | ')}</div></td>
+      <td style="text-align:center;color:${d.sfRem > 0 ? '#b45309' : '#047857'};font-weight:bold">${fmt(d.sfRem)}</td>
+      <td style="text-align:center;font-weight:bold;color:${d.total > 0 ? '#e11d48' : '#047857'}">${fmt(d.total)}</td>
+    </tr>`).join('');
     const owedRows = Object.keys(r.owed).map(id => { const o = r.owed[id], rest = o.paid - o.rep;
       return `<tr style="border-top:1px solid #e2e8f0"><td style="padding:6px">${nameOf(id)}</td><td style="text-align:center">${fmt(o.paid)}</td><td style="text-align:center">${fmt(o.rep)}</td><td style="text-align:center;font-weight:bold;color:${rest > 0 ? '#e11d48' : '#047857'}">${fmt(rest)}</td></tr>`; }).join('')
       || '<tr><td colspan="4" style="padding:8px;color:#94a3b8">لا توجد مصروفات دفعها أعضاء من جيبهم</td></tr>';
@@ -3199,9 +3410,24 @@
     const ov = document.createElement('div');
     ov.id = 'fundsOverlay';
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:60;overflow:auto;padding:16px';
-    ov.innerHTML = `<div style="max-width:820px;margin:0 auto;background:#fff;border-radius:24px;padding:18px">
+    ov.innerHTML = `<div style="max-width:860px;margin:0 auto;background:#fff;border-radius:24px;padding:18px">
       <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">الصناديق والمديونيات</b><button id="fundsClose" style="font-size:22px;padding:0 8px">×</button></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${box('cap')}${box('setup')}${box('month')}</div>
+
+      <div style="margin-top:16px;padding:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:16px">
+        <div style="font-weight:bold;font-size:14px;color:#92400e">سداد مديونية العضو وإرجاعها للصندوق الدائن</div>
+        <div style="font-size:11px;color:#78350f;margin-top:2px">عند سداد العضو لحصته من عجز الصناديق المسحوب، يُخصم من مديونيته ويُعاد تلقائياً إلى رصيد الصندوق الدائن.</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          <select id="sfRepPartner" style="border:1px solid #fcd34d;border-radius:12px;padding:6px;background:#fff;font-size:12px">${opts}</select>
+          <select id="sfRepFund" style="border:1px solid #fcd34d;border-radius:12px;padding:6px;background:#fff;font-size:12px">
+            <option value="month">إرجاع إلى: الدفعات الشهرية</option>
+            <option value="setup">إرجاع إلى: رسوم التأسيس</option>
+            <option value="cap">إرجاع إلى: رأس المال</option>
+          </select>
+          <input id="sfRepAmt" type="number" min="0" placeholder="مبلغ السداد" style="border:1px solid #fcd34d;border-radius:12px;padding:6px;width:110px;background:#fff;font-size:12px">
+          <button id="sfRepSave" style="background:#065f46;color:#fff;border-radius:12px;padding:6px 14px;font-weight:bold;font-size:12px">تسجيل سداد وإرجاع للصندوق</button>
+        </div>
+      </div>
 
       <div style="margin-top:16px;font-weight:bold;font-size:14px">دين الصندوق للأعضاء (مصروف دفعوه من جيبهم)</div>
       <div style="overflow-x:auto"><table style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse">
@@ -3210,9 +3436,9 @@
         <select id="repP" style="border:1px solid #e2e8f0;border-radius:12px;padding:6px">${opts}</select>
         <select id="repF" style="border:1px solid #e2e8f0;border-radius:12px;padding:6px"><option value="month">من الدفعات الشهرية</option><option value="setup">من التأسيس</option><option value="cap">من رأس المال</option></select>
         <input id="repA" type="number" min="0" placeholder="المبلغ" style="border:1px solid #e2e8f0;border-radius:12px;padding:6px;width:100px">
-        <button id="repSave" style="background:#b45309;color:#fff;border-radius:12px;padding:6px 14px;font-weight:bold">تسجيل سداد</button></div>
+        <button id="repSave" style="background:#b45309;color:#fff;border-radius:12px;padding:6px 14px;font-weight:bold">تسجيل سداد للعضو</button></div>
 
-      <div style="margin-top:16px;font-weight:bold;font-size:14px">المبلغ الشهري المطلوب ${MONTHLY_IS_PER_SHARE ? '(للسهم الواحد)' : '(لكل شريك)'}</div>
+      <div style="margin-top:16px;font-weight:bold;font-size:14px">المبلغ الشهري المطلوب ${MONTHLY_IS_PER_SHARE ? '(للسهم الواحد — يشمل مصروفات الشهر وعجز الصناديق المحوّل)' : '(لكل شريك)'}</div>
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">${dueRows}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">
         <input id="dueMonth" type="month" value="${ym()}" style="border:1px solid #e2e8f0;border-radius:12px;padding:6px">
@@ -3221,26 +3447,32 @@
         <button id="dueUse" style="border:1px solid #065f46;color:#065f46;border-radius:12px;padding:6px 10px;font-size:12px">استخدم المقترح</button></div>
       <div id="dueSug" style="font-size:12px;color:#065f46;margin-top:4px"></div>
 
-      <div style="margin-top:16px;font-weight:bold;font-size:14px">المطلوب من كل عضو (ر.س)</div>
+      <div style="margin-top:16px;font-weight:bold;font-size:14px">تفصيل المطلوب من كل عضو (ر.س)</div>
       <div style="overflow-x:auto"><table style="width:100%;font-size:12px;margin-top:6px;border-collapse:collapse">
-        <tr style="color:#64748b"><th style="padding:6px;text-align:right">العضو</th><th>الأسهم</th><th>رأس المال</th><th>التأسيس</th><th>الشهرية</th><th>الإجمالي</th></tr>${debtRows}</table></div></div>`;
+        <tr style="color:#64748b"><th style="padding:6px;text-align:right">العضو</th><th>الأسهم</th><th>رأس المال</th><th>التأسيس</th><th>الشهرية</th><th>عجز الصناديق</th><th>الإجمالي</th></tr>${debtRows}</table></div></div>`;
     document.body.appendChild(ov);
     $('fundsClose').onclick = () => ov.remove();
     const upd = () => { const s = suggest(P, $('dueMonth').value);
-      $('dueSug').textContent = 'مصروف هذا الشهر من الدفعات الشهرية: ' + fmt(s.sum) + ' ر.س  |  المقترح للسهم: ' + fmt(s.per) + ' ر.س'; };
+      $('dueSug').textContent = 'إجمالي مستحقات هذا الشهر (مصاريف شهرية + عجز محوّل): ' + fmt(s.sum) + ' ر.س  |  المقترح للسهم: ' + fmt(s.per) + ' ر.س';
+      $('dueUse').onclick = () => { $('dueAmt').value = s.per; }; };
     $('dueMonth').onchange = upd; upd();
-    $('dueUse').onclick = () => { $('dueAmt').value = suggest(P, $('dueMonth').value).per; };
     $('dueSave').onclick = () => {
-      const m = $('dueMonth').value, v = Number($('dueAmt').value);
-      if (!m || $('dueAmt').value === '' || !(v >= 0)) { alert('اختر الشهر واكتب المبلغ'); return; }
-      db.collection('settings').doc('dues').set({ months: { [m]: v } }, { merge: true }).then(open).catch(e => alert('تعذر الحفظ: ' + e.message));
+      const m = $('dueMonth').value, a = Number($('dueAmt').value); if (!m || !(a >= 0)) return;
+      db.collection('settings').doc('dues').set({ months: { [m]: a } }, { merge: true }).then(() => open());
     };
     $('repSave').onclick = () => {
-      const a = Number($('repA').value);
-      if (!(a > 0)) { alert('اكتب مبلغ السداد'); return; }
-      const rec = { p: $('repP').value, f: $('repF').value, a, d: new Date().toISOString().slice(0, 10) };
-      db.collection('settings').doc('repay').set({ list: firebase.firestore.FieldValue.arrayUnion(rec) }, { merge: true })
-        .then(open).catch(e => alert('تعذر الحفظ: ' + e.message));
+      const a = Number($('repA').value); if (!(a > 0)) return;
+      db.collection('settings').doc('repay').set({ list: repay.concat([{ p: $('repP').value, f: $('repF').value, a, t: Date.now() }]) }).then(() => open());
+    };
+    $('sfRepSave').onclick = () => {
+      const a = Number($('sfRepAmt').value); if (!(a > 0)) return;
+      const pid = $('sfRepPartner').value;
+      const toFund = $('sfRepFund').value;
+      const updated = (fundRepays || []).concat([{ partnerId: pid, toFund, amount: a, date: isoLocal(new Date()), t: Date.now() }]);
+      db.collection('settings').doc('fundRepays').set({ list: updated }).then(() => {
+        showToast('تم تسجيل السداد وإرجاع المبلغ إلى الصندوق');
+        open();
+      }).catch(dbError);
     };
   }
 
@@ -3248,261 +3480,32 @@
     Promise.all([
       db.collection('partners').get(),
       db.collection('settings').doc('dues').get(),
-      db.collection('settings').doc('repay').get()
-    ]).then(([ps, ds, rs]) => render(
-      ps.docs.map(x => Object.assign({ id: x.id }, x.data())),
-      (ds.exists && ds.data().months) || {},
-      (rs.exists && rs.data().list) || []
-    )).catch(e => alert('تعذر تحميل البيانات: ' + e.message));
-  }
-
-  function sync() {
-    const me = (typeof currentUser === 'function') ? currentUser() : null;
-    const staff = me && (me.role === 'admin' || me.role === 'manager');
-    const b = $('fundsBtn');
-    if (staff && !b) {
-      const x = document.createElement('button');
-      x.id = 'fundsBtn'; x.textContent = 'الصناديق';
-      x.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:40;background:#065f46;color:#fff;padding:10px 16px;border-radius:999px;font-weight:bold;font-size:13px;box-shadow:0 4px 12px rgba(0,0,0,.25)';
-      x.onclick = open; document.body.appendChild(x);
-    } else if (!staff && b) b.remove();
-  }
-  let pend = false;
-  new MutationObserver(() => {
-    if (pend) return; pend = true;
-    requestAnimationFrame(() => { pend = false; sync(); });
-  }).observe(document.body, { childList: true, subtree: true });
-})();
-       /* ===== بيع من دفعة محددة مع منع تجاوز المتبقي ===== */
-(function () {
-  const $ = id => document.getElementById(id);
-  const st = 'width:100%;border:1px solid #fcd34d;border-radius:16px;padding:10px;background:#fff;font-size:14px;margin-top:4px';
-  const modal = () => $('transactionModal');
-
-  function labelEl(txt) {
-    const m = modal(); if (!m) return null;
-    return Array.from(m.querySelectorAll('label,span,div,p'))
-      .find(e => e.children.length === 0 && e.textContent.trim().indexOf(txt) === 0) || null;
-  }
-  function fieldByLabel(txt) {
-    const l = labelEl(txt); if (!l) return null;
-    let p = l.parentElement;
-    for (let i = 0; i < 3 && p; i++, p = p.parentElement) { const f = p.querySelector('input,select,textarea'); if (f) return f; }
-    return null;
-  }
-  function setVal(el, v) {
-    if (!el) return;
-    el.value = v;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-  const live = t => t.status === 'approved' || t.status === 'pending';
-
-  // الدفعات ومتبقي كل دفعة = المشتراة - المباعة
-  function batches() {
-    const tx = appState.transactions || [], sold = {};
-    tx.filter(t => t.sheepSale && t.sheepSale.batchId && live(t)).forEach(t => {
-      const s = t.sheepSale, o = sold[s.batchId] = sold[s.batchId] || { m: 0, f: 0, n: 0 };
-      o.m += Number(s.males) || 0; o.f += Number(s.females) || 0; o.n += Number(s.count) || 0;
-    });
-    return tx.filter(t => t.kind === 'expense' && t.sheep && t.sheep.batchNo && live(t)).map(t => {
-      const s = t.sheep, o = sold[t.id] || { m: 0, f: 0, n: 0 };
-      const hasSplit = s.males !== undefined || s.females !== undefined;
-      const M = Number(s.males) || 0, F = Number(s.females) || 0, N = Number(s.count) || (M + F);
-      return { id: t.id, no: s.batchNo, date: t.txDate || t.date || '', seller: s.seller || '', hasSplit,
-        remM: M - o.m, remF: F - o.f, remN: N - o.n };
+      db.collection('settings').doc('repay').get(),
+      db.collection('settings').doc('fundRepays').get()
+    ]).then(([ps, ds, rs, frs]) => {
+      appState.fundRepays = (frs.exists && frs.data().list) || [];
+      render(
+        ps.docs.map(x => Object.assign({ id: x.id }, x.data())),
+        (ds.exists && ds.data().months) || {},
+        (rs.exists && rs.data().list) || [],
+        appState.fundRepays
+      );
     });
   }
-  const isSale = () => {
-    const t = $('txModalTitle'), m = modal();
-    return !!(t && m && !m.classList.contains('hidden') && t.textContent.trim().indexOf('بيع أغنام') === 0);
-  };
-  const cur = () => batches().find(b => b.id === $('slBatch').value);
 
-  function info() {
-    const b = cur(), box = $('slInfo'); if (!b) { box.textContent = ''; return; }
-    const m = Number($('slMales').value) || 0, f = Number($('slFemales').value) || 0;
-    const over = [];
-    if (b.hasSplit) { if (m > b.remM) over.push('الذكور'); if (f > b.remF) over.push('الإناث'); }
-    else if (m + f > b.remN) over.push('العدد');
-    box.style.color = over.length ? '#e11d48' : '#065f46';
-    box.textContent = 'المتبقي في ' + b.no + ': ' + (b.hasSplit ? 'ذكور ' + b.remM + ' • إناث ' + b.remF : 'العدد ' + b.remN)
-      + (over.length ? ' — تنبيه: عدد ' + over.join(' و') + ' أكبر من المتبقي' : '');
-    setVal(fieldByLabel('عدد الرؤوس:'), m + f);
+  function addBtn() {
+    if ($('fundsBtn')) return;
+    const host = document.querySelector('header button')?.parentElement; if (!host) return;
+    const b = document.createElement('button'); b.id = 'fundsBtn';
+    b.style.cssText = 'background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:6px 12px;font-size:12px;font-weight:bold';
+    b.textContent = 'الصناديق'; b.onclick = open; host.insertBefore(b, host.firstChild);
   }
-
-  function apply() {
-    const sb = $('sbBox');
-    if (!isSale()) { if ($('slBox')) $('slBox').remove(); if (sb) sb.style.display = ''; return; }
-    if (sb) sb.style.display = 'none';
-    if ($('slBox')) return;
-    const h = Array.from(modal().querySelectorAll('h3,h4,h5,div,span,strong,p'))
-      .find(e => e.children.length === 0 && e.textContent.trim() === 'تفاصيل شراء الأغنام');
-    if (!h || !h.parentElement) return;
-    const opts = batches().map(b => '<option value="' + b.id + '">' + b.no + ' • ' + b.date + (b.seller ? ' • ' + b.seller : '')
-      + ' — ' + (b.hasSplit ? 'ذكور ' + b.remM + ' / إناث ' + b.remF : 'متبقي ' + b.remN) + '</option>').join('');
-    const w = document.createElement('div');
-    w.id = 'slBox'; w.style.cssText = 'margin:10px 0;padding:10px;border:1px solid #fcd34d;border-radius:16px;background:#fffbeb';
-    w.innerHTML = `<div style="font-weight:bold;font-size:13px;color:#b45309">البيع من دفعة محددة</div>
-      <select id="slBatch" style="${st}"><option value="">— اختر الدفعة —</option>${opts}</select>
-      <div style="display:flex;gap:8px;margin-top:6px">
-        <div style="flex:1"><label style="font-size:12px">إناث مباعة</label><input id="slFemales" type="number" min="0" style="${st}"></div>
-        <div style="flex:1"><label style="font-size:12px">ذكور مباعة</label><input id="slMales" type="number" min="0" style="${st}"></div></div>
-      <div id="slInfo" style="font-size:12px;font-weight:bold;margin-top:6px"></div>`;
-    h.parentElement.insertBefore(w, h.nextSibling);
-    ['slBatch', 'slMales', 'slFemales'].forEach(i => { $(i).addEventListener('input', info); $(i).addEventListener('change', info); });
-  }
-  let pend = false;
   new MutationObserver(() => {
-    if (pend) return; pend = true;
-    requestAnimationFrame(() => { pend = false; apply(); });
+    const ab = $('adminPanelToggleBtn');
+    if (ab && !ab.classList.contains('hidden')) addBtn();
+    else if ($('fundsBtn')) $('fundsBtn').remove();
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-
-  // عند الحفظ: تحقق وامنع التجاوز
-  function check(d) {
-    if (!d || typeof d !== 'object' || !d.sheepSale || !$('slBox')) return d;
-    const list = batches(), b = cur();
-    if (!b) { if (list.length) { alert('اختر الدفعة التي تبيع منها'); return null; } return d; }
-    const m = Number($('slMales').value) || 0, f = Number($('slFemales').value) || 0;
-    if (m + f <= 0) { alert('اكتب عدد الذكور أو الإناث المباعة'); return null; }
-    if (m + f !== Number(d.sheepSale.count)) { alert('مجموع الذكور والإناث (' + (m + f) + ') لا يساوي عدد الرؤوس (' + d.sheepSale.count + ')'); return null; }
-    const bad = b.hasSplit ? (m > b.remM ? 'الذكور' : f > b.remF ? 'الإناث' : '') : (m + f > b.remN ? 'العدد' : '');
-    if (bad) { alert('عدد ' + bad + ' أكبر من المتبقي في الدفعة ' + b.no + '. صحّح العدد ثم احفظ.'); return null; }
-    d.sheepSale = Object.assign({}, d.sheepSale, { batchId: b.id, batchNo: b.no, males: m, females: f });
-    return d;
-  }
-  const CR = firebase.firestore.CollectionReference.prototype;
-  const DR = firebase.firestore.DocumentReference.prototype;
-  const oAdd = CR.add, oSet = DR.set;
-  const isTx = p => String(p || '').indexOf('transactions') === 0;
-  CR.add = function (d) {
-    if (isTx(this.path)) { d = check(d); if (!d) return Promise.reject(new Error('sale-check')); }
-    return oAdd.call(this, d);
-  };
-  DR.set = function (d) {
-    const a = Array.from(arguments);
-    if (isTx(this.path)) { a[0] = check(d); if (!a[0]) return Promise.reject(new Error('sale-check')); }
-    return oSet.apply(this, a);
-  };
-})(); 
-        /* ===== ثلاثة صناديق في الأعلى + ترتيب السجل بالتواريخ ===== */
-(function () {
-  const SETUP_CATS = /شبك|شبوك|سياج|تجهيز|حظيرة|حضيرة|مظلة|تأسيس|بناء|معدات/;
-  const FUNDS = { cap: 'رأس المال', setup: 'رسوم التأسيس', month: 'الدفعات الشهرية' };
-  const $ = id => document.getElementById(id);
-  const fmt = n => Number(n || 0).toLocaleString('en');
-  const ym = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
-  let P = [], pv = 0, started = false, sel = null, lastSig = '', sorting = false;
-
-  // نفس هذه الدالة تستبدل بها fundOf في شاشة الصناديق ليتطابق التصنيف
-  function fundOf(t) {
-    const c = t.category || '', s = String(t.fundingSource || '');
-    if (t.sheep || /شراء\s*[أا]غنام/.test(c)) return 'cap';
-    if (SETUP_CATS.test(c)) return 'setup';
-    if (s === 'setup_direct' || /cap/.test(s)) return 'cap';
-    if (/setup/.test(s)) return 'setup';
-    return 'month';
-  }
-  const isPers = t => !!t.paidFrom && t.paidFrom !== 'fund';
-  function logOf(p) {
-    const l = Object.assign({}, p.monthlyLog || {});
-    if (!Object.keys(l).length && Number(p.monthlyPaid) > 0) l[ym()] = Number(p.monthlyPaid);
-    return l;
-  }
-  const dkey = t => t.txDate || (t.createdAt ? new Date(t.createdAt).toISOString().slice(0, 10) : '');
-  const cmp = (a, b) => { const x = dkey(a), y = dkey(b); return x < y ? -1 : x > y ? 1 : (a.createdAt || 0) - (b.createdAt || 0); };
-  try { txSort = cmp; } catch (e) { /* إن لم يكن متاحاً نكتفي بالترتيب أدناه */ }
-
-  const exps = () => (appState.transactions || []).filter(t => t.status === 'approved' && t.kind === 'expense');
-  const nameOf = id => (P.find(p => p.id === id) || {}).name || id || '';
-
-  function data() {
-    const F = {}; Object.keys(FUNDS).forEach(k => F[k] = { inn: 0, out: 0, pers: 0, ops: [] });
-    exps().forEach(t => { const k = fundOf(t), a = Number(t.amount) || 0; F[k].out += a; if (isPers(t)) F[k].pers += a; F[k].ops.push(t); });
-    P.forEach(p => {
-      F.cap.inn += Number(p.capitalPaid) || 0;
-      F.setup.inn += Number(p.setupFeePaid) || 0;
-      F.month.inn += Object.values(logOf(p)).reduce((s, v) => s + (Number(v) || 0), 0);
-    });
-    Object.values(F).forEach(f => f.ops.sort((a, b) => cmp(b, a)));
-    return F;
-  }
-
-  function draw(s) {
-    const F = data();
-    const card = k => {
-      const f = F[k], left = f.inn - f.out, on = sel === k;
-      return `<div data-k="${k}" style="cursor:pointer;background:#fff;border:2px solid ${on ? '#065f46' : '#e2e8f0'};border-radius:18px;padding:10px;font-size:12px;line-height:1.8">
-        <div style="font-weight:bold;font-size:13px">${FUNDS[k]}</div>
-        <div style="font-size:11px;color:#64748b">موجود فيه (الداخل): <b style="color:#0f172a">${fmt(f.inn)}</b></div>
-        <div style="font-size:11px;color:#64748b">انسحب منه: <b style="color:#e11d48">${fmt(f.out)}</b></div>
-        <div>المتبقي: <b style="font-size:15px;color:${left < 0 ? '#e11d48' : '#047857'}">${fmt(left)} ر.س</b></div>
-        ${f.pers ? `<div style="font-size:10px;color:#b45309">منها دفعها أعضاء من جيبهم: ${fmt(f.pers)}</div>` : ''}
-        <div style="font-size:11px;color:#065f46;font-weight:bold">العمليات (${f.ops.length}) ${on ? '▲' : '▼'}</div></div>`;
-    };
-    let list = '';
-    if (sel) {
-      const f = F[sel];
-      list = `<div style="margin-top:8px;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:10px">
-        <div style="font-weight:bold;font-size:13px;margin-bottom:6px">عمليات ${FUNDS[sel]} — الأحدث أولاً</div>
-        <div style="max-height:240px;overflow:auto;font-size:12px">${f.ops.map(t => `
-          <div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #f1f5f9;padding:5px 0">
-            <span><span style="color:#94a3b8">${t.date || t.txDate || ''}</span> • ${t.category || ''}${isPers(t) ? ' <span style="color:#b45309;font-size:10px">(دفعه ' + nameOf(t.submittedBy) + ' من جيبه)</span>' : ''}</span>
-            <b style="color:#e11d48;white-space:nowrap">-${fmt(t.amount)}</b></div>`).join('') || '<div style="color:#94a3b8">لا توجد عمليات</div>'}</div></div>`;
-    }
-    s.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">${card('cap')}${card('setup')}${card('month')}</div>${list}`;
-  }
-
-  function ensureSorted() {
-    const a = appState.transactions;
-    if (!Array.isArray(a) || sorting) return;
-    for (let i = 1; i < a.length; i++) {
-      if (cmp(a[i - 1], a[i]) > 0) {
-        sorting = true; a.sort(cmp);
-        if (typeof renderCurrentScreen === 'function') { try { renderCurrentScreen(); } catch (e) {} }
-        sorting = false; return;
-      }
-    }
-  }
-
-  function startPartners() {
-    if (started || typeof db === 'undefined' || !db) return;
-    started = true;
-    db.collection('partners').onSnapshot(s => { P = s.docs.map(x => Object.assign({ id: x.id }, x.data())); pv++; }, () => {});
-  }
-
-  function ensure() {
-    const me = (typeof currentUser === 'function') ? currentUser() : null;
-    const staff = me && (me.role === 'admin' || me.role === 'manager');
-    let s = $('fundsStrip');
-    if (!staff) { if (s) s.remove(); return; }
-    const app = $('mainApp');
-    if (!app || app.classList.contains('hidden')) return;
-    if (!s) {
-      s = document.createElement('div');
-      s.id = 'fundsStrip';
-      s.style.cssText = 'max-width:1100px;margin:12px auto 0;padding:0 12px;width:100%';
-      s.addEventListener('click', e => {
-        const c = e.target.closest('[data-k]'); if (!c) return;
-        sel = sel === c.dataset.k ? null : c.dataset.k; lastSig = ''; ensure();
-      });
-      const hd = app.querySelector('header');
-      if (hd) hd.insertAdjacentElement('afterend', s); else app.insertBefore(s, app.firstChild);
-      lastSig = '';
-    }
-    startPartners();
-    ensureSorted();
-    const sig = pv + '|' + sel + '|' + exps().map(t => t.id + t.amount + t.category + (t.fundingSource || '') + (t.paidFrom || '') + dkey(t)).join(',');
-    if (sig !== lastSig) { lastSig = sig; draw(s); }
-  }
-
-  let pend = false;
-  new MutationObserver(() => {
-    if (pend) return; pend = true;
-    requestAnimationFrame(() => { pend = false; ensure(); });
-  }).observe(document.body, { childList: true, subtree: true });
 })();
-      
-    </script>
+</script>
 </body>
 </html>
