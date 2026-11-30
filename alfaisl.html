@@ -3385,6 +3385,123 @@
     return oSet.apply(this, a);
   };
 })(); 
+        /* ===== ثلاثة صناديق في الأعلى + ترتيب السجل بالتواريخ ===== */
+(function () {
+  const SETUP_CATS = /شبك|شبوك|سياج|تجهيز|حظيرة|حضيرة|مظلة|تأسيس|بناء|معدات/;
+  const FUNDS = { cap: 'رأس المال', setup: 'رسوم التأسيس', month: 'الدفعات الشهرية' };
+  const $ = id => document.getElementById(id);
+  const fmt = n => Number(n || 0).toLocaleString('en');
+  const ym = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  let P = [], pv = 0, started = false, sel = null, lastSig = '', sorting = false;
+
+  // نفس هذه الدالة تستبدل بها fundOf في شاشة الصناديق ليتطابق التصنيف
+  function fundOf(t) {
+    const c = t.category || '', s = String(t.fundingSource || '');
+    if (t.sheep || /شراء\s*[أا]غنام/.test(c)) return 'cap';
+    if (SETUP_CATS.test(c)) return 'setup';
+    if (s === 'setup_direct' || /cap/.test(s)) return 'cap';
+    if (/setup/.test(s)) return 'setup';
+    return 'month';
+  }
+  const isPers = t => !!t.paidFrom && t.paidFrom !== 'fund';
+  function logOf(p) {
+    const l = Object.assign({}, p.monthlyLog || {});
+    if (!Object.keys(l).length && Number(p.monthlyPaid) > 0) l[ym()] = Number(p.monthlyPaid);
+    return l;
+  }
+  const dkey = t => t.txDate || (t.createdAt ? new Date(t.createdAt).toISOString().slice(0, 10) : '');
+  const cmp = (a, b) => { const x = dkey(a), y = dkey(b); return x < y ? -1 : x > y ? 1 : (a.createdAt || 0) - (b.createdAt || 0); };
+  try { txSort = cmp; } catch (e) { /* إن لم يكن متاحاً نكتفي بالترتيب أدناه */ }
+
+  const exps = () => (appState.transactions || []).filter(t => t.status === 'approved' && t.kind === 'expense');
+  const nameOf = id => (P.find(p => p.id === id) || {}).name || id || '';
+
+  function data() {
+    const F = {}; Object.keys(FUNDS).forEach(k => F[k] = { inn: 0, out: 0, pers: 0, ops: [] });
+    exps().forEach(t => { const k = fundOf(t), a = Number(t.amount) || 0; F[k].out += a; if (isPers(t)) F[k].pers += a; F[k].ops.push(t); });
+    P.forEach(p => {
+      F.cap.inn += Number(p.capitalPaid) || 0;
+      F.setup.inn += Number(p.setupFeePaid) || 0;
+      F.month.inn += Object.values(logOf(p)).reduce((s, v) => s + (Number(v) || 0), 0);
+    });
+    Object.values(F).forEach(f => f.ops.sort((a, b) => cmp(b, a)));
+    return F;
+  }
+
+  function draw(s) {
+    const F = data();
+    const card = k => {
+      const f = F[k], left = f.inn - f.out, on = sel === k;
+      return `<div data-k="${k}" style="cursor:pointer;background:#fff;border:2px solid ${on ? '#065f46' : '#e2e8f0'};border-radius:18px;padding:10px;font-size:12px;line-height:1.8">
+        <div style="font-weight:bold;font-size:13px">${FUNDS[k]}</div>
+        <div style="font-size:11px;color:#64748b">موجود فيه (الداخل): <b style="color:#0f172a">${fmt(f.inn)}</b></div>
+        <div style="font-size:11px;color:#64748b">انسحب منه: <b style="color:#e11d48">${fmt(f.out)}</b></div>
+        <div>المتبقي: <b style="font-size:15px;color:${left < 0 ? '#e11d48' : '#047857'}">${fmt(left)} ر.س</b></div>
+        ${f.pers ? `<div style="font-size:10px;color:#b45309">منها دفعها أعضاء من جيبهم: ${fmt(f.pers)}</div>` : ''}
+        <div style="font-size:11px;color:#065f46;font-weight:bold">العمليات (${f.ops.length}) ${on ? '▲' : '▼'}</div></div>`;
+    };
+    let list = '';
+    if (sel) {
+      const f = F[sel];
+      list = `<div style="margin-top:8px;background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:10px">
+        <div style="font-weight:bold;font-size:13px;margin-bottom:6px">عمليات ${FUNDS[sel]} — الأحدث أولاً</div>
+        <div style="max-height:240px;overflow:auto;font-size:12px">${f.ops.map(t => `
+          <div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #f1f5f9;padding:5px 0">
+            <span><span style="color:#94a3b8">${t.date || t.txDate || ''}</span> • ${t.category || ''}${isPers(t) ? ' <span style="color:#b45309;font-size:10px">(دفعه ' + nameOf(t.submittedBy) + ' من جيبه)</span>' : ''}</span>
+            <b style="color:#e11d48;white-space:nowrap">-${fmt(t.amount)}</b></div>`).join('') || '<div style="color:#94a3b8">لا توجد عمليات</div>'}</div></div>`;
+    }
+    s.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px">${card('cap')}${card('setup')}${card('month')}</div>${list}`;
+  }
+
+  function ensureSorted() {
+    const a = appState.transactions;
+    if (!Array.isArray(a) || sorting) return;
+    for (let i = 1; i < a.length; i++) {
+      if (cmp(a[i - 1], a[i]) > 0) {
+        sorting = true; a.sort(cmp);
+        if (typeof renderCurrentScreen === 'function') { try { renderCurrentScreen(); } catch (e) {} }
+        sorting = false; return;
+      }
+    }
+  }
+
+  function startPartners() {
+    if (started || typeof db === 'undefined' || !db) return;
+    started = true;
+    db.collection('partners').onSnapshot(s => { P = s.docs.map(x => Object.assign({ id: x.id }, x.data())); pv++; }, () => {});
+  }
+
+  function ensure() {
+    const me = (typeof currentUser === 'function') ? currentUser() : null;
+    const staff = me && (me.role === 'admin' || me.role === 'manager');
+    let s = $('fundsStrip');
+    if (!staff) { if (s) s.remove(); return; }
+    const app = $('mainApp');
+    if (!app || app.classList.contains('hidden')) return;
+    if (!s) {
+      s = document.createElement('div');
+      s.id = 'fundsStrip';
+      s.style.cssText = 'max-width:1100px;margin:12px auto 0;padding:0 12px;width:100%';
+      s.addEventListener('click', e => {
+        const c = e.target.closest('[data-k]'); if (!c) return;
+        sel = sel === c.dataset.k ? null : c.dataset.k; lastSig = ''; ensure();
+      });
+      const hd = app.querySelector('header');
+      if (hd) hd.insertAdjacentElement('afterend', s); else app.insertBefore(s, app.firstChild);
+      lastSig = '';
+    }
+    startPartners();
+    ensureSorted();
+    const sig = pv + '|' + sel + '|' + exps().map(t => t.id + t.amount + t.category + (t.fundingSource || '') + (t.paidFrom || '') + dkey(t)).join(',');
+    if (sig !== lastSig) { lastSig = sig; draw(s); }
+  }
+
+  let pend = false;
+  new MutationObserver(() => {
+    if (pend) return; pend = true;
+    requestAnimationFrame(() => { pend = false; ensure(); });
+  }).observe(document.body, { childList: true, subtree: true });
+})();
     </script>
 </body>
 </html>
