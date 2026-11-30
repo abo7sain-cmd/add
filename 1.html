@@ -164,5 +164,23 @@ onSnapshot(doc(db,'portal_tv','school_screen'),async s=>{if(!s.exists())return;D
  await loadImgs();
  if(D.logoId&&IMG[D.logoId]){$('logo').src=IMG[D.logoId];$('logo').style.display='block'}else $('logo').style.display='none';
  ai=hi=0;start();ticker();});
+ // يحسب حجم الصورة بالبكسل حسب القسم، فلا يعتمد على CSS المتصفح
+function fitPic(){
+ const box=$('ann'),im=box.querySelector('img.fg');
+ if(!im)return;
+ const go=()=>{const W=box.offsetWidth,H=box.offsetHeight,nw=im.naturalWidth,nh=im.naturalHeight;
+  if(!W||!H||!nw)return;
+  const r=Math.min(W/nw,H/nh),w=Math.round(nw*r),h=Math.round(nh*r);
+  im.style.cssText='position:absolute;max-width:none;max-height:none;width:'+w+'px;height:'+h+'px;left:'+Math.round((W-w)/2)+'px;top:'+Math.round((H-h)/2)+'px';};
+ if(im.complete)go();else im.onload=go;
+}
+new MutationObserver(fitPic).observe($('ann'),{childList:true});
+addEventListener('resize',fitPic);
+
+// مؤشر مؤقت للتأكد من النسخة وأبعاد الشاشة
+const dbg=document.createElement('div');
+dbg.style.cssText='position:fixed;top:0;right:0;z-index:99;background:#000;color:#0f0;font:20px monospace;padding:6px';
+dbg.textContent='v9 '+innerWidth+'x'+innerHeight;
+document.body.appendChild(dbg);
 start();
 </script></body></html>
