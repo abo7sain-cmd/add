@@ -3553,6 +3553,184 @@
     });
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 })();
+       <script>
+/* ===== إضافة خيار: سداد عجز رأس المال من رسوم التأسيس والخصم لاحقاً من الأرباح ===== */
+(function () {
+  const COVER_PROFIT_KEY = 'setup_profit';
+  const COVER_PROFIT_LABEL = 'سداد العجز من رسوم التأسيس (يُخصم لاحقاً من الأرباح ولا يُحسب على الدفعات الشهرية)';
+  const $ = id => document.getElementById(id);
+  const fmt = n => Math.round(Number(n || 0)).toLocaleString('en-US');
+  const money = n => fmt(n) + ' ر.س';
+
+  // 1. حقن الخيار الجديد في قائمة الصندوق البديل عند ظهور تنبيه العجز
+  function injectCoverOption() {
+    const sel = $('txShortfallCoverSelect');
+    if (!sel || sel.querySelector(`option[value="${COVER_PROFIT_KEY}"]`)) return;
+    const opt = document.createElement('option');
+    opt.value = COVER_PROFIT_KEY;
+    opt.textContent = COVER_PROFIT_LABEL;
+    sel.insertBefore(opt, sel.firstChild);
+    sel.value = COVER_PROFIT_KEY;
+  }
+
+  // 2. حساب إجمالي العجز المغطى من التأسيس والمخصوم من الأرباح
+  function getSetupProfitDeficitTotal() {
+    if (typeof appState === 'undefined' || !Array.isArray(appState.transactions)) return 0;
+    return appState.transactions.reduce((sum, t) => {
+      if (t.status === 'approved' && t.kind === 'expense' && t.shortfall && t.shortfall.coverFund === COVER_PROFIT_KEY) {
+        return sum + (Number(t.shortfall.deficit) || 0);
+      }
+      return sum;
+    }, 0);
+  }
+
+  // 3. اعتراض الحفظ في Firestore لتحديث اسم الصندوق البديل في البيانات المحفوظة
+  const CR = firebase.firestore.CollectionReference.prototype;
+  const DR = firebase.firestore.DocumentReference.prototype;
+  const origAdd = CR.add, origUpd = DR.update;
+
+  function patchShortfallLabel(d) {
+    if (d && typeof d === 'object' && d.shortfall && d.shortfall.coverFund === COVER_PROFIT_KEY) {
+      d.shortfall = Object.assign({}, d.shortfall, {
+        coverFundName: 'رسوم التأسيس (مخصوم من الأرباح)'
+      });
+    }
+    return d;
+  }
+
+  CR.add = function (d) {
+    if (String(this.path || '').indexOf('transactions') === 0) d = patchShortfallLabel(d);
+    return origAdd.call(this, d);
+  };
+  DR.update = function (d) {
+    const args = Array.from(arguments);
+    if (String(this.path || '').indexOf('transactions') === 0 && d && typeof d === 'object') {
+      args[0] = patchShortfallLabel(d);
+    }
+    return origUpd.apply(this, args);
+  };
+
+  // 4. تعديل حسابات الصناديق والمديونية لاستبعاد (setup_profit) من الدفعات الشهرية واحتسابه على التأسيس
+  if (typeof window.getFundBalances === 'function') {
+    const origGetFundBalances = window.getFundBalances;
+    window.getFundBalances = function (excludeTxId) {
+      const F = origGetFundBalances(excludeTxId);
+      let extraSetupOut = 0;
+      (appState.transactions || []).forEach(t => {
+        if (t.status !== 'approved' || t.kind !== 'expense') return;
+        if (excludeTxId && t.id === excludeTxId) return;
+        if (t.shortfall && t.shortfall.coverFund === COVER_PROFIT_KEY) {
+          extraSetupOut += Number(t.shortfall.deficit) || 0;
+        }
+      });
+      if (F.setup && extraSetupOut > 0) {
+        // استرجاع ما طُرح خطأً من صندوق الدفعات الشهرية وتحميله مؤقتاً على التأسيس
+        if (F.month) {
+          F.month.loanOut = Math.max(0, (F.month.loanOut || 0) - extraSetupOut);
+          F.month.available = F.month.inn - F.month.out - F.month.loanOut + F.month.loanBack;
+        }
+        F.setup.loanOut = (F.setup.loanOut || 0) + extraSetupOut;
+        F.setup.available = F.setup.inn - F.setup.out - F.setup.loanOut + F.setup.loanBack;
+      }
+      return F;
+    };
+  }
+
+  if (typeof window.getMemberShortfallStatus === 'function') {
+    const origGetShortfall = window.getMemberShortfallStatus;
+    window.getMemberShortfallStatus = function () {
+      const res = origGetShortfall();
+      const profitDeficit = getSetupProfitDeficitTotal();
+      if (profitDeficit <= 0) return res;
+
+      const totalShares = (appState.partners || []).reduce((s, p) => s + Number(p.shares || 0), 0);
+      res.totalLoanAmount = Math.max(0, res.totalLoanAmount - profitDeficit);
+      res.remainingTotal = Math.max(0, res.remainingTotal - profitDeficit);
+
+      (appState.partners || []).forEach(p => {
+        const rec = res.byPartner[p.id];
+        if (!rec) return;
+        const ratio = totalShares > 0 ? (Number(p.shares || 0) / totalShares) : 0;
+        const shareOfProfitDeficit = profitDeficit * ratio;
+        rec.owedTotal = Math.max(0, rec.owedTotal - shareOfProfitDeficit);
+        rec.remaining = Math.max(0, rec.owedTotal - rec.paidTotal);
+        if (rec.byCoverFund && rec.byCoverFund.month !== undefined) {
+          rec.byCoverFund.month = Math.max(0, rec.byCoverFund.month - shareOfProfitDeficit);
+        }
+      });
+      return res;
+    };
+  }
+
+  // 5. تحديث عرض صافي الربح في بطاقة العضو + تحديث الملخص العام + شاشة الصناديق
+  function applyProfitDeductionUI() {
+    const profitDeficit = getSetupProfitDeficitTotal();
+
+    // تحديث بطاقة العضو (خصم حصته من العجز من صافي ربحه)
+    const profitEl = $('cardPartnerProfit');
+    const nameEl = $('cardPartnerName');
+    if (profitEl && nameEl && typeof appState !== 'undefined' && Array.isArray(appState.partners)) {
+      const pName = nameEl.textContent.trim();
+      const partner = appState.partners.find(p => p.name === pName);
+      const totalShares = appState.partners.reduce((s, p) => s + Number(p.shares || 0), 0);
+      if (partner && totalShares > 0) {
+        const ratio = Number(partner.shares || 0) / totalShares;
+        const myDeduction = profitDeficit * ratio;
+
+        let noteEl = $('cardProfitSetupNote');
+        if (myDeduction > 0) {
+          const curTxt = profitEl.textContent;
+          if (profitEl.dataset.adjustedFor !== curTxt) {
+            const rawVal = Number(curTxt.replace(/[^\d.-]/g, '')) || 0;
+            const newProfit = rawVal - myDeduction;
+            profitEl.textContent = money(newProfit);
+            profitEl.dataset.adjustedFor = profitEl.textContent;
+            profitEl.className = newProfit >= 0
+              ? 'font-cairo font-bold text-base text-amber-300'
+              : 'font-cairo font-bold text-base text-rose-300';
+          }
+          if (!noteEl) {
+            noteEl = document.createElement('div');
+            noteEl.id = 'cardProfitSetupNote';
+            noteEl.style.cssText = 'font-size:10px;color:#fde68a;margin-top:2px;line-height:1.4';
+            profitEl.parentElement.appendChild(noteEl);
+          }
+          noteEl.textContent = `بعد خصم ${fmt(myDeduction)} ر.س لتعويض رسوم التأسيس`;
+        } else if (noteEl) {
+          noteEl.remove();
+        }
+      }
+    }
+
+    // إضافة تنبيه واضح داخل شاشة الصناديق عند فتحها
+    const fundsOv = $('fundsOverlay');
+    if (fundsOv && profitDeficit > 0 && !$('setupProfitBanner')) {
+      const banner = document.createElement('div');
+      banner.id = 'setupProfitBanner';
+      banner.style.cssText = 'margin-top:12px;padding:10px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;font-size:12px;color:#065f46;line-height:1.7';
+      banner.innerHTML = `<b>تسوية عجز رأس المال من رسوم التأسيس:</b> يوجد مبلغ <b>${money(profitDeficit)}</b> مسحوب من رسوم التأسيس لتغطية عجز رأس المال، وهو مستبعد من الدفعات الشهرية ويُخصم تلقائياً من صافي أرباح الشركاء بنسبة أسهمهم ليعود لصندوق التأسيس.`;
+      const firstFlex = fundsOv.querySelector('div > div:nth-child(2)');
+      if (firstFlex && firstFlex.parentElement) {
+        firstFlex.parentElement.insertBefore(banner, firstFlex.nextSibling);
+      }
+    }
+  }
+
+  let scheduled = false;
+  function tick() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      injectCoverOption();
+      applyProfitDeductionUI();
+    });
+  }
+
+  new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
+  tick();
+})();
+</script> 
     </script>
 </body>
 </html>
