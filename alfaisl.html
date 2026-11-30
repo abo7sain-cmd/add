@@ -3553,7 +3553,7 @@
     });
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 })();
-/* ===== إضافة خيار: سداد عجز رأس المال من رسوم التأسيس والخصم لاحقاً من الأرباح (مصحح) ===== */
+/* ===== إضافة خيار: سداد عجز رأس المال من رسوم التأسيس والخصم لاحقاً من الأرباح (نظيف بدون وسوم) ===== */
 (function () {
   const COVER_PROFIT_KEY = 'setup_profit';
   const COVER_PROFIT_LABEL = 'سداد العجز من رسوم التأسيس (يُخصم لاحقاً من الأرباح ولا يُحسب على الدفعات الشهرية)';
@@ -3561,7 +3561,6 @@
   const fmt = n => Math.round(Number(n || 0)).toLocaleString('en-US');
   const money = n => fmt(n) + ' ر.س';
 
-  // 1. حقن الخيار الجديد في قائمة الصندوق البديل عند ظهور تنبيه العجز
   function injectCoverOption() {
     const sel = $('txShortfallCoverSelect');
     if (!sel || sel.querySelector(`option[value="${COVER_PROFIT_KEY}"]`)) return;
@@ -3572,7 +3571,6 @@
     sel.value = COVER_PROFIT_KEY;
   }
 
-  // 2. حساب إجمالي العجز المغطى من التأسيس والمخصوم من الأرباح
   function getSetupProfitDeficitTotal() {
     if (typeof appState === 'undefined' || !Array.isArray(appState.transactions)) return 0;
     return appState.transactions.reduce((sum, t) => {
@@ -3583,7 +3581,6 @@
     }, 0);
   }
 
-  // 3. تعديل البيانات قبل حفظها لتوجيه العجز لصندوق 'setup' برمجياً لمنع أي خطأ في دوال الصناديق الأصلية
   const CR = firebase.firestore.CollectionReference.prototype;
   const DR = firebase.firestore.DocumentReference.prototype;
   const origAdd = CR.add, origUpd = DR.update;
@@ -3591,7 +3588,7 @@
   function patchShortfallLabel(d) {
     if (d && typeof d === 'object' && d.shortfall && d.shortfall.coverFund === COVER_PROFIT_KEY) {
       d.shortfall = Object.assign({}, d.shortfall, {
-        coverFund: 'setup', // توجيه الحساب لصندوق التأسيس برمجياً لمنع الأخطاء
+        coverFund: 'setup',
         isProfitDeduction: true,
         coverFundName: 'رسوم التأسيس (مخصوم من الأرباح)'
       });
@@ -3611,7 +3608,6 @@
     return origUpd.apply(this, args);
   };
 
-  // 4. استبعاد هذا العجز من مديونيات الدفعات الشهرية للأعضاء
   if (typeof window.getMemberShortfallStatus === 'function') {
     const origGetShortfall = window.getMemberShortfallStatus;
     window.getMemberShortfallStatus = function () {
@@ -3638,7 +3634,6 @@
     };
   }
 
-  // 5. خصم التغطية تلقائياً من صافي أرباح الشركاء في البطاقة الشخصية
   function applyProfitDeductionUI() {
     const profitDeficit = getSetupProfitDeficitTotal();
     const profitEl = $('cardPartnerProfit');
