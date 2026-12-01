@@ -3712,6 +3712,27 @@ F[safeCk].loanOut += cov;
   new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
   tick();
 })();
+        // دالة لحذف عملية سداد (للأدمن فقط)
+function deleteRepayment(id) {
+    const me = appState.partners.find(p => p.id === currentUserId);
+    if (!me || me.role !== 'admin') {
+        showToast('عذراً، حذف السدادات متاح للأدمن فقط', 'error');
+        return;
+    }
+
+    if (!confirm('هل أنت متأكد من إلغاء وحذف عملية السداد هذه؟ سيتم إرجاع المبلغ للصندوق.')) return;
+
+    db.collection('transactions').doc(id).delete()
+        .then(() => {
+            showToast('تم إلغاء عملية السداد وإرجاع المبلغ للصندوق بنجاح');
+            // إعادة رسم الواجهة لتحديث الأرصدة
+            renderCurrentScreen(); 
+        })
+        .catch(e => {
+            console.error(e);
+            showToast('حدث خطأ أثناء الحذف', 'error');
+        });
+}
 </script>
 </body>
 </html>
