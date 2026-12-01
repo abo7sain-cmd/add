@@ -3696,52 +3696,54 @@ F[safeCk].loanOut += cov;
         }
       }
     }
-
-    const fundsOv = $('fundsOverlay');
-    if (fundsOv && profitDeficit > 0 && !$('setupProfitBanner')) {
-      const banner = document.createElement('div');
-      banner.id = 'setupProfitBanner';
-      banner.style.cssText = 'margin-top:12px;padding:10px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;font-size:12px;color:#065f46;line-height:1.7';
-      banner.innerHTML = `<b>تسوية عجز رأس المال من رسوم التأسيس:</b> يوجد مبلغ <b>${money(profitDeficit)}</b> مسحوب من رسوم التأسيس لتغطية عجز رأس المال، وهو مستبعد تماماً من الدفعات الشهرية ويُخصم تلقائياً من صافي أرباح الشركاء بنسبة أسهمهم ليعود لصندوق التأسيس.`;
-      const firstFlex = fundsOv.querySelector('div > div:nth-child(2)');
-      if (firstFlex && firstFlex.parentElement) {
-        firstFlex.parentElement.insertBefore(banner, firstFlex.nextSibling);
-      }
+  const fundsOv = $('fundsOverlay');
+  if (fundsOv && profitDeficit > 0 && !$('setupProfitBanner')) {
+    const banner = document.createElement('div');
+    banner.id = 'setupProfitBanner';
+    banner.style.cssText = 'margin-top:12px;padding:10px 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:14px;font-size:12px;color:#065f46;line-height:1.7';
+    banner.innerHTML = `<b>تسوية عجز رأس المال من رسوم التأسيس:</b> يوجد مبلغ <b>${money(profitDeficit)}</b> مسحوب من رسوم التأسيس لتغطية عجز رأس المال، وهو مستبعد تماماً من الدفعات الشهرية ويُخصم تلقائياً من صافي أرباح الشركاء بنسبة أسهمهم ليعود لصندوق التأسيس.`;
+    const firstFlex = fundsOv.querySelector('div > div:nth-child(2)');
+    if (firstFlex && firstFlex.parentElement) {
+      firstFlex.parentElement.insertBefore(banner, firstFlex.nextSibling);
     }
   }
+}
 
-  let scheduled = false;
-  function tick() {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      injectCoverOption();
-      applyProfitDeductionUI();
-    });
-  }
+let scheduled = false;
+function tick() {
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+    injectCoverOption();
+    applyProfitDeductionUI();
+  });
+}
 
-  new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
-  tick();
+new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
+tick();
 })();
 
-            const me = appState.partners.find(p => p.id === currentUserId);
-            if (!me || me.role !== 'admin') {
-                showToast('حذف السدادات متاح للأدمن فقط', 'error');
-                return;
-            }
-            if (!confirm('هل أنت متأكد من إلغاء وحذف عملية السداد هذه؟ سيتم إرجاع المبلغ للصندوق.')) return;
+// دالة حذف عملية السداد
+function deleteRepayment(id) {
+    const me = appState.partners.find(p => p.id === currentUserId);
+    if (!me || me.role !== 'admin') {
+        showToast('حذف السدادات متاح للأدمن فقط', 'error');
+        return;
+    }
+    if (!confirm('هل أنت متأكد من إلغاء وحذف عملية السداد هذه؟ سيتم إرجاع المبلغ للصندوق.')) return;
 
-            db.collection('transactions').doc(id).delete()
-                .then(() => {
-                    showToast('تم إلغاء عملية السداد وإرجاع المبلغ للصندوق بنجاح');
-                    renderCurrentScreen(); 
-                })
-                .catch(e => {
-                    console.error(e);
-                    showToast('حدث خطأ أثناء الحذف', 'error');
-                });
-        }
+    db.collection('transactions').doc(id).delete()
+        .then(() => {
+            showToast('تم إلغاء عملية السداد وإرجاع المبلغ للصندوق بنجاح');
+            renderCurrentScreen(); 
+        })
+        .catch(e => {
+            console.error(e);
+            showToast('حدث خطأ أثناء الحذف', 'error');
+        });
+}
 </script>
 </body>
 </html>
+  
