@@ -1900,21 +1900,33 @@
             const allApproved = appState.transactions.filter(t => t.status === 'approved').slice().reverse();
             document.getElementById('adminAllApprovedCount').textContent = `${allApproved.length} عملية`;
             document.getElementById('adminAllApprovedList').innerHTML = allApproved.length === 0
+                            // 3. Full Approved Ledger for Admin & Manager
+            const allApproved = appState.transactions.filter(t => t.status === 'approved').slice().reverse();
+            document.getElementById('adminAllApprovedCount').textContent = `${allApproved.length} عملية`;
+            
+            document.getElementById('adminAllApprovedList').innerHTML = allApproved.length === 0
                 ? `<p class="text-xs text-slate-400 text-center py-4">لا توجد عمليات معتمدة بعد.</p>`
                 : allApproved.map(tx => {
                     const isRev = tx.kind === 'revenue';
+                    // فحص ما إذا كانت العملية سداد
+                    const isRepayment = tx.kind === 'repayment' || tx.category === 'سداد سلفة' || tx.isRepayment === true;
                     const submitter = appState.partners.find(p => p.id === tx.submittedBy)?.name || 'الإدارة';
+                    const isAdmin = currentUser.role === 'admin';
+
                     return `
                         <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 text-xs">
                             <div>
                                 <span class="font-bold text-slate-800">${esc(tx.category)}</span>
                                 <span class="text-slate-500 block text-[11px]">${esc(tx.note) || ''} • <strong class="text-slate-700">${esc(submitter)}</strong> (${esc(tx.date)})</span>
-                                ${tx.fundingSource === 'setup_monthly_debt' ? `<span class="text-[10px] text-amber-800 font-bold block">سلفة مؤقتة من رسوم التأسيس (تُحسب مديونية على الدفعات الشهرية)</span>` : ''}
-                                ${tx.shortfall ? `<span class="text-[10px] text-rose-700 font-bold block">تغطية عجز ${formatCurrency(tx.shortfall.deficit)} من ${esc(tx.shortfall.coverFundName || '')}</span>` : ''}
                                 ${tx.receiptImg ? `<button onclick="viewReceipt('${tx.id}')" class="text-[11px] text-blue-600 font-bold underline mt-0.5">عرض الإيصال</button>` : ''}
+                                
+                                <!-- زر حذف السداد (يظهر فقط للأدمن وفي حالة السداد) -->
+                                ${isRepayment && isAdmin ? `
+                                    <button onclick="deleteRepayment('${tx.id}')" class="text-[10px] bg-rose-100 text-rose-700 font-bold px-2 py-0.5 rounded mt-1.5 inline-block hover:bg-rose-200 transition">إلغاء السداد</button>
+                                ` : ''}
                             </div>
-                            <strong class="font-cairo font-extrabold ${isRev ? 'text-emerald-700' : 'text-rose-600'} shrink-0">
-                                ${isRev ? '+' : '-'}${formatCurrency(tx.amount)}
+                            <strong class="font-cairo font-extrabold ${isRepayment ? 'text-sky-600' : (isRev ? 'text-emerald-700' : 'text-rose-600')} shrink-0">
+                                ${isRepayment ? '' : (isRev ? '+' : '-')}${formatCurrency(tx.amount)}
                             </strong>
                         </div>
                     `;
@@ -3731,6 +3743,24 @@ function deleteRepayment(id) {
         .catch(e => {
             console.error(e);
             showToast('حدث خطأ أثناء الحذف', 'error');
+        });
+}
+function deleteRepayment(id) {
+    const me = appState.partners.find(p => p.id === currentUserId);
+    if (!me || me.role !== 'admin') {
+        showToast('حذف السدادات متاح للأدمن فقط', 'error');
+        return;
+    }
+    if (!confirm('هل أنت متأكد من حذف عملية السداد هذه؟ سيُلغى تأثيرها على الصندوق فوراً.')) return;
+
+    db.collection('transactions').doc(id).delete()
+        .then(() => {
+            showToast('تم حذف عملية السداد وإرجاع المبلغ للصندوق');
+            renderCurrentScreen(); // لتحديث الأرصدة
+        })
+        .catch(e => {
+            console.error(e);
+            showToast('تعذر الحذف، حاول مرة أخرى', 'error');
         });
 }
 </script>
