@@ -1002,44 +1002,55 @@
             return l;
         }
 
-        function getFundBalances(excludeTxId) {
-            const F = {
-                cap: { name: 'صندوق رأس المال', inn: 0, out: 0, loanOut: 0, loanBack: 0 },
-                setup: { name: 'صندوق رسوم التأسيس', inn: 0, out: 0, loanOut: 0, loanBack: 0 },
-                month: { name: 'صندوق الدفعات الشهرية', inn: 0, out: 0, loanOut: 0, loanBack: 0 }
-            };
-            (appState.partners || []).forEach(p => {
-                F.cap.inn += Number(p.capitalPaid) || 0;
-                F.setup.inn += Number(p.setupFeePaid) || 0;
-                F.month.inn += Object.values(getPartnerMonthlyLog(p)).reduce((s, v) => s + (Number(v) || 0), 0);
-            });
-            (appState.transactions || []).forEach(t => {
-                if (t.status !== 'approved' || t.kind !== 'expense') return;
-                if (excludeTxId && t.id === excludeTxId) return;
-                if (t.paidFrom && t.paidFrom !== 'fund') return;
-                const amt = Number(t.amount) || 0;
-                if (t.fundingSource === 'setup_monthly_debt') {
-                    F.setup.loanOut += amt;
-                } else if (t.shortfall && Number(t.shortfall.deficit) > 0) {
-                    const primaryK = t.shortfall.primaryFund || classifyFundOfTx(t);
-                    const coverK = t.shortfall.coverFund || 'month';
-                    const cov = Math.min(amt, Number(t.shortfall.deficit) || 0);
-                    F[primaryK].out += Math.max(0, amt - cov);
-                    F[coverK].loanOut += cov;
-                } else {
-                    const k = classifyFundOfTx(t);
-                    F[k].out += amt;
-                }
-            });
-            (appState.fundRepays || []).forEach(r => {
-                const k = r.toFund || 'month';
-                if (F[k]) F[k].loanBack += Number(r.amount) || 0;
-            });
-            Object.keys(F).forEach(k => {
-                F[k].available = F[k].inn - F[k].out - F[k].loanOut + F[k].loanBack;
-            });
-            return F;
+       function getFundBalances(excludeTxId) {
+    const F = {
+        cap: { name: 'صندوق رأس المال', inn: 0, out: 0, loanOut: 0, loanBack: 0 },
+        setup: { name: 'صندوق رسوم التأسيس', inn: 0, out: 0, loanOut: 0, loanBack: 0 },
+        month: { name: 'صندوق الدفعات الشهرية', inn: 0, out: 0, loanOut: 0, loanBack: 0 }
+    };
+
+    (appState.partners || []).forEach(p => {
+        F.cap.inn += Number(p.capitalPaid) || 0;
+        F.setup.inn += Number(p.setupFeePaid) || 0;
+        F.month.inn += Object.values(getPartnerMonthlyLog(p)).reduce((s, v) => s + (Number(v) || 0), 0);
+    });
+
+    (appState.transactions || []).forEach(t => {
+        if (t.status !== 'approved' || t.kind !== 'expense') return;
+        if (excludeTxId && t.id === excludeTxId) return;
+        if (t.paidFrom && t.paidFrom !== 'fund') return;
+
+        const amt = Number(t.amount) || 0;
+
+        // إذا كان مصروف عادي بدون عجز
+        if (!t.shortfall || Number(t.shortfall.deficit) <= 0) {
+            const k = classifyFundOfTx(t);
+            F[k].out += amt;
+            return;
         }
+
+        // في حال وجود عجز (سلفة)
+        const primaryK = t.shortfall.primaryFund || classifyFundOfTx(t);
+        // التعديل هنا: نجبر النظام على أن صندوق التأسيس هو الذي يغطي العجز
+        const coverK = 'setup'; 
+        const deficit = Number(t.shortfall.deficit) || 0;
+        const cov = Math.min(amt, deficit);
+
+        F[primaryK].out += Math.max(0, amt - cov);
+        F[coverK].loanOut += cov; // نخصم من التأسيس كسلفة
+    });
+
+    (appState.fundRepays || []).forEach(r => {
+        const k = r.toFund || 'setup';
+        if (F[k]) F[k].loanBack += Number(r.amount) || 0;
+    });
+
+    Object.keys(F).forEach(k => {
+        F[k].available = F[k].inn - F[k].out - F[k].loanOut + F[k].loanBack;
+    });
+
+    return F;
+}
 
         function getMemberShortfallStatus() {
             const totalShares = (appState.partners || []).reduce((s, p) => s + Number(p.shares || 0), 0);
