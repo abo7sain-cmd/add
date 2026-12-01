@@ -3745,24 +3745,24 @@ function deleteRepayment(id) {
             showToast('حدث خطأ أثناء الحذف', 'error');
         });
 }
-function deleteRepayment(id) {
-    const me = appState.partners.find(p => p.id === currentUserId);
-    if (!me || me.role !== 'admin') {
-        showToast('حذف السدادات متاح للأدمن فقط', 'error');
-        return;
-    }
-    if (!confirm('هل أنت متأكد من حذف عملية السداد هذه؟ سيُلغى تأثيرها على الصندوق فوراً.')) return;
+        function deleteRepayment(id) {
+            const me = appState.partners.find(p => p.id === currentUserId);
+            if (!me || me.role !== 'admin') {
+                showToast('حذف السدادات متاح للأدمن فقط', 'error');
+                return;
+            }
+            if (!confirm('هل أنت متأكد من إلغاء وحذف عملية السداد هذه؟ سيتم إرجاع المبلغ للصندوق.')) return;
 
-    db.collection('transactions').doc(id).delete()
-        .then(() => {
-            showToast('تم حذف عملية السداد وإرجاع المبلغ للصندوق');
-            renderCurrentScreen(); // لتحديث الأرصدة
-        })
-        .catch(e => {
-            console.error(e);
-            showToast('تعذر الحذف، حاول مرة أخرى', 'error');
-        });
-}
+            db.collection('transactions').doc(id).delete()
+                .then(() => {
+                    showToast('تم إلغاء عملية السداد وإرجاع المبلغ للصندوق بنجاح');
+                    renderCurrentScreen(); 
+                })
+                .catch(e => {
+                    console.error(e);
+                    showToast('حدث خطأ أثناء الحذف', 'error');
+                });
+        }
 </script>
 </body>
 </html>
