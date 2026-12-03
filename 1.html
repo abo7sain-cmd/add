@@ -76,14 +76,23 @@ footer{display:flex;align-items:center;overflow:hidden;direction:ltr;border-top:
 </div>
 <div id="snd">🔇 اضغط على الشاشة لتفعيل الصوت</div>
 <script type="module">
-import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,doc,getDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig,WEATHER} from "./firebase-config.js";
 import {playBell,audioReady,unlock} from "./bell.js";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let D={announcements:[],honor:[],quotes:[],seconds:12};
 const IMG={};
+// نسخة محفوظة على الجهاز: تعمل الشاشة منها عند انقطاع الإنترنت
+const CK='schoolScreenCache_v1';
+function saveCache(){try{
+ const used=[D.logoId,...(D.announcements||[]).map(x=>x.img),...(D.honor||[]).map(x=>x.img)].filter(Boolean);
+ const imgs={};used.forEach(i=>{if(IMG[i])imgs[i]=IMG[i]});
+ try{localStorage.setItem(CK,JSON.stringify({D:D,IMG:imgs}))}
+ catch(e){try{localStorage.setItem(CK,JSON.stringify({D:D,IMG:{}}))}catch(e2){}}
+}catch(e){}}
+function loadCache(){try{const c=JSON.parse(localStorage.getItem(CK)||'null');
+ if(c&&c.D){D={...D,...c.D};Object.assign(IMG,c.IMG||{});return true}}catch(e){}return false}
+const hadCache=loadCache();
 // الساعة والتاريخ
 const hj=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const gr=new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{day:'numeric',month:'long',year:'numeric'});
@@ -154,16 +163,26 @@ function schedTick(){
  $('snd').style.display=(!wk&&!audioReady())?'block':'none';}
 ['pointerdown','keydown','touchstart'].forEach(e=>document.addEventListener(e,()=>{unlock();if(curSound)player.play().catch(()=>{})},{passive:true}));
 setInterval(schedTick,1000);schedTick();
-// البيانات من Firebase
-const db=getFirestore(initializeApp(firebaseConfig));
-async function loadImgs(){
- const ids=[D.logoId,...(D.announcements||[]).map(x=>x.img),...(D.honor||[]).map(x=>x.img)].filter(i=>i&&!IMG[i]);
- await Promise.all(ids.map(async i=>{try{const s=await getDoc(doc(db,'portal_tv',i));if(s.exists())IMG[i]=s.data().data}catch(e){}}));}
-onSnapshot(doc(db,'portal_tv','school_screen'),async s=>{if(!s.exists())return;D={...D,...s.data()};
+// عرض البيانات الحالية على الشاشة
+function applyData(){
  $('school').textContent=D.schoolName||'اسم المدرسة';
- await loadImgs();
  if(D.logoId&&IMG[D.logoId]){$('logo').src=IMG[D.logoId];$('logo').style.display='block'}else $('logo').style.display='none';
- ai=hi=0;start();ticker();});
+ ai=hi=0;start();ticker();}
+// البيانات من Firebase (إن فشل الاتصال تبقى الصفحة تعمل من النسخة المحفوظة وتعيد المحاولة)
+async function connect(){
+ try{
+  const A=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+  const F=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+  const db=F.getFirestore(A.initializeApp(firebaseConfig));
+  const loadImgs=async()=>{
+   const ids=[D.logoId,...(D.announcements||[]).map(x=>x.img),...(D.honor||[]).map(x=>x.img)].filter(i=>i&&!IMG[i]);
+   await Promise.all(ids.map(async i=>{try{const s=await F.getDoc(F.doc(db,'portal_tv',i));if(s.exists())IMG[i]=s.data().data}catch(e){}}));};
+  F.onSnapshot(F.doc(db,'portal_tv','school_screen'),async s=>{if(!s.exists())return;D={...D,...s.data()};
+   await loadImgs();
+   applyData();saveCache();},function(){});
+ }catch(e){setTimeout(connect,30000)}
+}
+connect();
 
 // يحسب حجم صورة الإعلان بالبكسل حسب القسم، فلا يعتمد على CSS المتصفح القديم
 function fitPic(){
@@ -199,5 +218,7 @@ addEventListener('resize',fitPic);
  }catch(e){}
 })();
 
-start();
+if(hadCache)applyData();else start();
+// يحفظ الصفحة على الجهاز لتفتح حتى بدون إنترنت
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 </script></body></html>
