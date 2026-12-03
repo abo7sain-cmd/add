@@ -61,10 +61,6 @@ footer{display:flex;align-items:center;overflow:hidden;direction:ltr;border-top:
 #ann.in .bg,#ann.in .fg{animation:appear 1s both}
 #ann.in .cap{animation:rise .9s .3s cubic-bezier(.2,.7,.2,1) both}
 #honor.in .honor{animation:rise .8s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i)*.14s)}
-/* شريحة الفصول الآن */
-#live{position:fixed;top:0;left:0;right:0;bottom:0;z-index:50;background:#fff;display:none}
-#live iframe{width:100%;height:100%;border:0;background:#fff}
-
 </style></head><body>
 <div class="screen">
  <header><img id="logo" alt=""><div id="school">اسم المدرسة</div>
@@ -182,19 +178,26 @@ function fitPic(){
 new MutationObserver(fitPic).observe($('ann'),{childList:true});
 addEventListener('resize',fitPic);
 
-// شريحة "الفصول الآن" من موقع الجدول (تظهر فوق الصفحة ثم تختفي)
-const LIVE_URL='https://jadwalmadrasa.com/#/tv/CWALV9';
-const LIVE_EVERY=60;  // ثواني يظهر فيها محتوى الصفحة العادي
-const LIVE_SHOW=40;   // ثواني تظهر فيها الفصول
-const live=document.createElement('div');live.id='live';document.body.appendChild(live);
-function showLive(){
- const d=new Date().getDay();
- if(d===5||d===6){setTimeout(showLive,LIVE_EVERY*1000);return}
- live.innerHTML='<iframe src="'+LIVE_URL+'"></iframe>';
- live.style.display='block';
- setTimeout(function(){live.style.display='none';live.innerHTML='';setTimeout(showLive,LIVE_EVERY*1000)},LIVE_SHOW*1000);
-}
-setTimeout(showLive,LIVE_EVERY*1000);
+// منع إطفاء الشاشة
+(function(){
+ // 1) Wake Lock للمتصفحات الحديثة
+ async function wl(){try{if(navigator.wakeLock){const l=await navigator.wakeLock.request('screen');l.addEventListener('release',()=>setTimeout(wl,1000))}}catch(e){}}
+ wl();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wl()});
+ // 2) فيديو صامت صغير من canvas للمتصفحات القديمة
+ try{
+  const c=document.createElement('canvas');c.width=16;c.height=16;
+  const x=c.getContext('2d');let f=0;
+  setInterval(()=>{f++;x.fillStyle=f%2?'#000000':'#010101';x.fillRect(0,0,16,16)},1000);
+  const v=document.createElement('video');
+  v.muted=true;v.setAttribute('muted','');v.setAttribute('playsinline','');v.loop=true;
+  v.style.cssText='position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+  v.srcObject=c.captureStream(5);
+  document.body.appendChild(v);
+  const go=()=>{v.play().catch(()=>{})};
+  go();setInterval(()=>{if(v.paused)go()},10000);
+  ['pointerdown','keydown','touchstart'].forEach(e=>document.addEventListener(e,go,{passive:true}));
+ }catch(e){}
+})();
 
 start();
 </script></body></html>
