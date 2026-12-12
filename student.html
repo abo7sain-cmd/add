@@ -1162,6 +1162,7 @@ async function saveExcuse() {
     toast('✅ تم تسجيل الاستئذان');
     closeExcuse();
     await loadExcuses();
+    $('cols').innerHTML = cols(S.g); // تحديث الأزرار واللون فوراً
     render();
   } catch (e) { toast('❌ تعذر الحفظ: ' + e.message); }
 }
