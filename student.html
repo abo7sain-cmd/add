@@ -1179,12 +1179,13 @@ function pExcuses() {
       <button class="btn g" onclick="loadExcuses().then(render)">🔄 تحديث</button>
     </div>
     ${list.length ? `<div style="overflow-x:auto;margin-top:10px"><table>
-        <thead><tr><th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th><th>المستأذِن (الطالب)</th><th>المستلم (الذي جاء)</th><th>الوسيلة</th><th>السبب</th></tr></thead>
+        <thead><tr><th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th><th>المستأذِن</th><th>المستلم</th><th>من سمح</th><th>الوسيلة</th><th>السبب</th><th>إجراءات</th></tr></thead>
         <tbody>${list.map((e,i)=>`<tr>
           <td>${i+1}</td><td>${esc(e.studentName)}</td><td>${esc(e.date)}</td><td dir="ltr">${esc(e.time)}</td>
           <td>${esc(e.requesterName)} <small>(${esc(e.requesterType)})</small><br><small dir="ltr" style="color:#16a34a">${e.requesterPhone||''}</small></td>
           <td>${esc(e.receiverName||'—')} <small>(${esc(e.receiverType||'—')})</small><br><small dir="ltr" style="color:#16a34a">${e.receiverPhone||''}</small></td>
-          <td>${esc(e.method)}</td><td>${esc(e.reason||'—')}</td>
+          <td><b>${esc(e.by || '—')}</b></td>
+<td>${esc(e.method)}</td><td>${esc(e.reason||'—')}</td>
         </tr>`).join('')}</tbody></table></div>` : '<p>لا توجد استئذانات مسجلة بعد.</p>'}
   </div>`;
 }
@@ -1255,6 +1256,7 @@ openExcuse = function(sid, existingData = null) {
     <div class="card" style="max-width:500px;width:100%;max-height:90vh;overflow-y:auto;background:#fff;color:#16283c" onclick="event.stopPropagation()">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <h2 style="margin:0">📋 ${existingData ? 'تعديل استئذان' : 'استئذان'}: ${esc(s.name)}</h2>
+        <p class="hint" style="color:var(--br); font-weight:bold;">تم بواسطة: ${esc(ME.name)}</p>
         <button class="btn g" onclick="closeExcuse()">✕</button>
       </div>
       <p class="hint">الصف: ${esc(lbl(s))} — ${hijri(iso(now))} — الوقت: ${pad(now.getHours())}:${pad(now.getMinutes())}</p>
