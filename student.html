@@ -169,12 +169,12 @@ async function enter(x){const em=(x.email||'').toLowerCase();
 function subAtt(){subD=S.date;U.a&&U.a();const d=S.date;U.a=F.onSnapshot(dc('att/'+d),q=>{const o=q.data()||{};D.att[d]=fx(o.m);BY[d]=o.by||{};if(d===S.date)refresh()})}
 function refresh(){if(!ME)return;const r=location.hash.slice(1);if(r==='set'&&$('sch'))return;if(r.startsWith('g:')&&$('cols'))$('cols').innerHTML=cols(S.g);else render()}
 function render(){if(!ME)return;$('ttl').textContent=D.school||'حضور وغياب الطلاب';if(TID&&subD!==S.date)subAtt();
- const gs=grades(),ok=x=>x.startsWith('g:')?has('g'):has(x);
+ const gs=grades(),ok=x=>x.startsWith('g:')? (has('g')||has('ex')) :has(x);
  let r=decodeURIComponent(location.hash.slice(1));if(!r||!ok(r))r=(has('g')||has('ex'))&&gs.length?'g:'+gs[0]:['own','inv','stats','sendmsg','printlog','msg','logs','set'].find(has)||'';
  if(r!=='inv')I.k='';if(r!=='stats')SM.k='';nav(r);
  $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='printlog'?pPrintLog():r==='msg'?pMsg():r==='logs'?pLogs():r==='own'?pOwn():r==='ex'?pExcuses():pSet();
  ann();if(r==='inv')loadInv();if(r==='stats')loadMo();if(r==='own'&&!TL)loadT();if(r==='set'){if(!STF)loadStaff();if(X)drawX()}}
-function nav(r){if(!ME)return;const g=has('g')?grades().map(x=>`<a href="#${encodeURIComponent('g:'+x)}" class="${r==='g:'+x?'on':''}">${esc(x)}</a>`).join(''):'';
+function nav(r){if(!ME)return;const g=(has('g')||has('ex'))?grades().map(x=>`<a href="#${encodeURIComponent('g:'+x)}" class="${r==='g:'+x?'on':''}">${esc(x)}</a>`).join(''):'';
  const o=[...(has('own')?[['own',pn('own')]]:[]),...(has('ex')?[['ex',pn('ex')]]:[]),...(has('stats')?[['stats',pn('stats')]]:[]),...(has('inv')?[['inv',pn('inv')]]:[]),...(has('sendmsg')?[['sendmsg',pn('sendmsg')]]:[]),...(has('printlog')?[['printlog',pn('printlog')]]:[]),...(has('msg')?[['msg',pn('msg')]]:[]),...(has('logs')?[['logs',pn('logs')]]:[]),...(has('set')?[['set',pn('set')]]:[])].map(([k,v])=>`<a href="#${k}" class="${r===k?'on':''}">${v}</a>`).join('');
  $('nav').innerHTML=g+(g&&o?'<i></i>':'')+o+'<i></i><span style="color:#fff;padding:0 8px;font-size:13px">مرحباً '+esc(ME.name)+'</span><a href="#" onclick="out();return false">خروج</a>'}
 window.onhashchange=render;
