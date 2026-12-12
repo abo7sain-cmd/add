@@ -168,12 +168,24 @@ async function enter(x){const em=(x.email||'').toLowerCase();
  render();toast('مرحباً '+ME.name+' 👋')}
 function subAtt(){subD=S.date;U.a&&U.a();const d=S.date;U.a=F.onSnapshot(dc('att/'+d),q=>{const o=q.data()||{};D.att[d]=fx(o.m);BY[d]=o.by||{};if(d===S.date)refresh()})}
 function refresh(){if(!ME)return;const r=location.hash.slice(1);if(r==='set'&&$('sch'))return;if(r.startsWith('g:')&&$('cols'))$('cols').innerHTML=cols(S.g);else render()}
-function render(){if(!ME)return;$('ttl').textContent=D.school||'حضور وغياب الطلاب';if(TID&&subD!==S.date)subAtt();
- const gs=grades(),ok=x=>x.startsWith('g:')? (has('g')||has('ex')) :has(x);
- let r=decodeURIComponent(location.hash.slice(1));if(!r||!ok(r))r=(has('g')||has('ex'))&&gs.length?'g:'+gs[0]:['own','inv','stats','sendmsg','printlog','msg','logs','set'].find(has)||'';
- if(r!=='inv')I.k='';if(r!=='stats')SM.k='';nav(r);
- $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='printlog'?pPrintLog():r==='msg'?pMsg():r==='logs'?pLogs():r==='own'?pOwn():r==='ex'?pExcuses():pSet();
- ann();if(r==='inv')loadInv();if(r==='stats')loadMo();if(r==='own'&&!TL)loadT();if(r==='set'){if(!STF)loadStaff();if(X)drawX()}}
+function render(){
+  if(!ME)return;
+  $('ttl').textContent=D.school||'حضور وغياب الطلاب';
+  if(TID&&subD!==S.date)subAtt();
+  const gs=grades(),ok=x=>x.startsWith('g:')?(has('g')||has('ex')):has(x);
+  let r=decodeURIComponent(location.hash.slice(1));
+  if(!r||!ok(r))r=(has('g')||has('ex'))&&gs.length?'g:'+gs[0]:['own','inv','stats','sendmsg','printlog','msg','logs','set'].find(has)||'';
+  if(r!=='inv')I.k='';if(r!=='stats')SM.k='';nav(r);
+  
+  if(r==='logs'){
+    $('main').innerHTML='<div class="card">جارٍ تحميل السجلات...</div>';
+    pLogs().then(html => { $('main').innerHTML = html; });
+  } else {
+    $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='printlog'?pPrintLog():r==='msg'?pMsg():r==='own'?pOwn():r==='ex'?pExcuses():pSet();
+  }
+  
+  ann();if(r==='inv')loadInv();if(r==='stats')loadMo();if(r==='own'&&!TL)loadT();if(r==='set'){if(!STF)loadStaff();if(X)drawX()}
+}
 function nav(r){if(!ME)return;const g=(has('g')||has('ex'))?grades().map(x=>`<a href="#${encodeURIComponent('g:'+x)}" class="${r==='g:'+x?'on':''}">${esc(x)}</a>`).join(''):'';
  const o=[...(has('own')?[['own',pn('own')]]:[]),...(has('ex')?[['ex',pn('ex')]]:[]),...(has('stats')?[['stats',pn('stats')]]:[]),...(has('inv')?[['inv',pn('inv')]]:[]),...(has('sendmsg')?[['sendmsg',pn('sendmsg')]]:[]),...(has('printlog')?[['printlog',pn('printlog')]]:[]),...(has('msg')?[['msg',pn('msg')]]:[]),...(has('logs')?[['logs',pn('logs')]]:[]),...(has('set')?[['set',pn('set')]]:[])].map(([k,v])=>`<a href="#${k}" class="${r===k?'on':''}">${v}</a>`).join('');
  $('nav').innerHTML=g+(g&&o?'<i></i>':'')+o+'<i></i><span style="color:#fff;padding:0 8px;font-size:13px">مرحباً '+esc(ME.name)+'</span><a href="#" onclick="out();return false">خروج</a>'}
@@ -190,8 +202,8 @@ return `<div class="card row no-print"><div><label>التاريخ</label><input 
 <div class="att"><div class="side card no-print"><b>اختر الحالة ثم اضغط على الاسم</b><div id="md" class="md">${modes()}</div></div><div id="cols">${cols(g)}</div></div>`}
 function modes(){
   return Object.keys(ST).filter(k=>{
-    if(k==='x') return has('ex'); // زر الاستئذان يظهر فقط لمن لديه صلاحية ex
-    return has('g');              // أزرار الغياب (غائب، بعذر، تأخر) تظهر فقط لمن لديه صلاحية g
+    if(k==='x') return has('ex'); 
+    return has('g');              
   }).map(k=>`<button class="${S.mode===k?'on':''}" onclick="S.mode='${k}';$('md').innerHTML=modes()"><i class="dot" style="background:${COL[k]}"></i>${ST[k]}</button>`).join('')
 }
 function cols(g){const day=D.att[S.date]||{},ss=D.students.filter(s=>s.grade===g&&(!S.c||s.cls===S.c));
