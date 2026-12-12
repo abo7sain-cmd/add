@@ -1151,7 +1151,7 @@ async function saveExcuse() {
     receiverPhone: exRecPhone,
     method: exMethod,
     reason: exReason,
-    by: ME.name
+    by: ME.name // حفظ اسم من سمح
   };
 
   try {
@@ -1159,12 +1159,13 @@ async function saveExcuse() {
     await F.setDoc(dc('att/' + S.date), { m: { [s.id]: 'x' }, by: { [s.id]: ME.name } }, { merge: true });
     D.att[S.date] = D.att[S.date] || {}; D.att[S.date][s.id] = 'x';
     BY[S.date] = BY[S.date] || {}; BY[S.date][s.id] = ME.name;
+    
     logAction('استئذان', `${s.name} - ${data.requesterType} (${exName}) - ${data.method}`);
     toast('✅ تم تسجيل الاستئذان');
     closeExcuse();
     await loadExcuses();
-    $('cols').innerHTML = cols(S.g); // تحديث الأزرار واللون فوراً
-    $('cols').innerHTML = cols(S.g);
+    
+    $('cols').innerHTML = cols(S.g); // تحديث الألوان فوراً
     render();
   } catch (e) { toast('❌ تعذر الحفظ: ' + e.message); }
 }
