@@ -197,7 +197,7 @@ function modes(){
 function cols(g){const day=D.att[S.date]||{},ss=D.students.filter(s=>s.grade===g&&(!S.c||s.cls===S.c));
  return [...new Set(ss.map(s=>s.cls))].map(c=>{const L=ss.filter(s=>s.cls===c),n=L.filter(s=>day[s.id]).length;
  return `<div class="col" style="margin-bottom:10px"><h3>${esc(c)}<small>${L.length} طالب${n?' · '+n+' ملاحظة':''}</small></h3><div class="tiles">${L.map(s=>`<button class="tl ${day[s.id]||''}" data-id="${esc(s.id)}" onclick="mark(this.dataset.id)"><i>${esc(s.num)}</i>${esc(s.name)}</button>`).join('')}</div></div>`}).join('')||'<div class="card">لا يوجد طلاب</div>'}
-ffunction mark(id){
+function mark(id){
  const student=D.students.find(x=>x.id===id);
  if(S.mode==='x'){
    if(!has('ex')) return toast('ليس لديك صلاحية الاستئذان');
