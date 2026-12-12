@@ -180,8 +180,11 @@ function render(){
   if(r==='logs'){
     $('main').innerHTML='<div class="card">جارٍ تحميل السجلات...</div>';
     pLogs().then(html => { $('main').innerHTML = html; });
+  } else if(r==='printlog'){
+    $('main').innerHTML='<div class="card">جارٍ تحميل السجل المطبوع...</div>';
+    pPrintLog().then(html => { $('main').innerHTML = html; });
   } else {
-    $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='printlog'?pPrintLog():r==='msg'?pMsg():r==='own'?pOwn():r==='ex'?pExcuses():pSet();
+    $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='msg'?pMsg():r==='own'?pOwn():r==='ex'?pExcuses():pSet();
   }
   
   ann();if(r==='inv')loadInv();if(r==='stats')loadMo();if(r==='own'&&!TL)loadT();if(r==='set'){if(!STF)loadStaff();if(X)drawX()}
@@ -400,8 +403,20 @@ function pInv(){
 }
 
 /* ---------- سجل الغياب المطبوع ---------- */
-function pPrintLog() {
+async function pPrintLog() {
   const month = SM.mo;
+  // جلب بيانات الشهر المحدد فوراً من Firebase
+  try {
+    const a = month + '-01';
+    const b = month + '-31';
+    const q = await F.getDocs(F.query(cl('att'), F.where(F.documentId(), '>=', a), F.where(F.documentId(), '<=', b)));
+    q.forEach(x => {
+      D.att[x.id] = fx(x.data().m);
+      BY[x.id] = x.data().by || {};
+    });
+  } catch (e) {
+    console.error('خطأ في جلب البيانات:', e);
+  }
   const daysInMonth = new Date(month.slice(0,4), month.slice(5,7), 0).getDate();
   const days = Array.from({length: daysInMonth}, (_, i) => `${month}-${String(i+1).padStart(2,'0')}`);
   
