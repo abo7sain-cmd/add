@@ -113,15 +113,16 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,
 const K='cls_att_v1',pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 /* ===== ضع هنا إعدادات Firebase ورقم جوال المدير ===== */
 const CFG={apiKey:'AIzaSyAYrVAPJBbmA_qkzdt8QAA0o7IKck2xlfQ',authDomain:'asdasd-44cd4.firebaseapp.com',projectId:'asdasd-44cd4',appId:'1:749011855666:web:cc714bd03618e0a90a8f2b'},ADMIN='-',OWNER='abo7sain@gmail.com',B='https://www.gstatic.com/firebasejs/10.12.2/',RL={admin:'مدير',entry:'إدخال',view:'اطلاع'};
-let D={school:'',students:[],att:{},tpl:{},transferred:[]},TID=null,TL=null,TQ=(new URLSearchParams(location.search).get('t')||'').replace(/\W/g,''),ME=null,F,db,au,U={},BY={},STF=null,M={c:'',s:new Set()},LM='',subD='';
-const PG=['g','stats','sendmsg','inv','printlog','msg','logs','set'],PN={own:'العملاء',g:'التحضير',stats:'الإحصائية',sendmsg:'إرسال الغياب',inv:'سجل الغياب',printlog:'السجل المطبوع',msg:'الرسائل',logs:'سجل التعديلات',set:'الإعدادات'},pn=k=>(D.names&&D.names[k])||PN[k],pm=()=>Object.fromEntries((D.pin||[]).map(i=>[i,'a'])),fx=m=>({...pm(),...(m||{})}),rl=a=>a.includes('set')?'admin':a.includes('g')?'entry':'view',dp=r=>r==='admin'?PG.slice():r==='view'?['stats','inv']:['g'],pgTxt=a=>a.map(x=>pn(x)).join('، '),has=p=>ME&&(p==='own'?ME.owner:ME.role==='admin'||ME.pages.includes(p)),srt=(x,y)=>(x.s.grade+'|'+x.s.cls).localeCompare(y.s.grade+'|'+y.s.cls,'ar')||(+x.s.num||0)-(+y.s.num||0)||x.s.name.localeCompare(y.s.name,'ar');
+let D={school:'',students:[],att:{},tpl:{},transferred:[],reqTypes:['ولي أمر','سائق','أخ / أخت','الطالب','موظف المدرسة'],recTypes:['السائق','الأخ','ولي الأمر','أخرى']},TID=null,TL=null,TQ=(new URLSearchParams(location.search).get('t')||'').replace(/\W/g,''),ME=null,F,db,au,U={},BY={},STF=null,M={c:'',s:new Set()},LM='',subD='';
+const PG=['g','ex','stats','sendmsg','inv','printlog','msg','logs','set'],PN={own:'العملاء',g:'التحضير',ex:'الاستئذان',stats:'الإحصائية',sendmsg:'إرسال الغياب',inv:'سجل الغياب',printlog:'السجل المطبوع',msg:'الرسائل',logs:'سجل التعديلات',set:'الإعدادات'},pn=k=>(D.names&&D.names[k])||PN[k],pm=()=>Object.fromEntries((D.pin||[]).map(i=>[i,'a'])),fx=m=>({...pm(),...(m||{})}),rl=a=>a.includes('set')?'admin':(a.includes('g')||a.includes('ex'))?'entry':'view',dp=r=>r==='admin'?PG.slice():r==='view'?['stats','inv']:['g'],pgTxt=a=>a.map(x=>pn(x)).join('، '),has=p=>ME&&(p==='own'?ME.owner:ME.role==='admin'||ME.pages.includes(p)),srt=(x,y)=>(x.s.grade+'|'+x.s.cls).localeCompare(y.s.grade+'|'+y.s.cls,'ar')||(+x.s.num||0)-(+y.s.num||0)||x.s.name.localeCompare(y.s.name,'ar');
 const dc=p=>F.doc(db,'tenants/'+TID+'/'+p),cl=p=>F.collection(db,'tenants/'+TID+'/'+p);
 const np=p=>{let d=String(p||'').replace(/[٠-٩]/g,x=>'٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g,'');if(d.startsWith('966'))d=d.slice(3);if(d.length===9&&d[0]==='5')d='0'+d;return d},vis=()=>D.students.filter(s=>!ME||!ME.scope||s.grade===ME.scope);
 const T0={abs:'المكرم ولي أمر الطالب: {student}\nالصف: {class}\nنفيدكم بغياب ابنكم عن المدرسة {day} الموافق {date}.\nنأمل تزويد المدرسة بالعذر المقبول.\n{school}',late:'المكرم ولي أمر الطالب: {student}\nالصف: {class}\nنفيدكم بتأخر ابنكم عن بداية الدوام {day} الموافق {date}.\nنأمل التأكيد على الحضور المبكر.\n{school}'};
-const save=()=>{if(ME&&ME.role==='admin'&&TID)F.setDoc(dc('school/'+'main'),{school:D.school,students:D.students,tpl:D.tpl,pin:D.pin||[],names:D.names||{},msgs:D.msgs||[],ann:D.ann||null,transferred:D.transferred||[]}).catch(()=>toast('تعذر الحفظ'))},tpl=k=>D.tpl[k]||T0[k];
+const save=()=>{if(ME&&ME.role==='admin'&&TID)F.setDoc(dc('school/'+'main'),{school:D.school,students:D.students,tpl:D.tpl,pin:D.pin||[],names:D.names||{},msgs:D.msgs||[],ann:D.ann||null,transferred:D.transferred||[],reqTypes:D.reqTypes||[],recTypes:D.recTypes||[]}).catch(()=>toast('تعذر الحفظ'))},tpl=k=>D.tpl[k]||T0[k];
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('cls|'+s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 let S={date:iso(new Date()),mode:'a',g:'',c:'',sel:new Set(),sent:new Set()},I={m:'w',d:iso(new Date()),mo:iso(new Date()).slice(0,7),c:'',sort:'default'},X=null,SM={mo:iso(new Date()).slice(0,7),k:''},MS={t:'all',sent:new Set(),basket:new Set(),tempSel:new Set(),currentClass:''};
-const ST={a:'غائب بدون عذر',e:'غائب بعذر',l:'متأخر'},COL={a:'var(--a)',e:'var(--e)',l:'var(--l)'};
+let EX={student:null, list:[], loaded:false};
+const ST={a:'غائب بدون عذر',e:'غائب بعذر',l:'متأخر',x:'مستأذن'},COL={a:'var(--a)',e:'var(--e)',l:'var(--l)',x:'#8b5cf6'};
 const grades=()=>[...new Set(D.students.map(s=>s.grade))].filter(g=>!ME||!ME.scope||g===ME.scope),lbl=s=>s.cls===s.grade?s.grade:s.grade+' / '+s.cls;
 const dayName=d=>new Date(d+'T12:00').toLocaleDateString('ar-SA',{weekday:'long'});
 const hijri=d=>{try{const p=new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn',{day:'numeric',month:'numeric',year:'numeric'}).formatToParts(new Date(d+'T12:00')),g=t=>p.find(x=>x.type===t).value;return g('day')+'/'+g('month')+'/'+g('year')+'هـ'}catch(e){return d}};
@@ -154,7 +155,7 @@ async function login(){const p=np($('lp').value);if(!/^05\d{8}$/.test(p))return 
 const out=()=>F.signOut(au);
 async function start(){if(CFG.apiKey==='PASTE'){$('main').innerHTML='<div class="card">ألصق إعدادات Firebase (CFG) ورقم المدير (ADMIN) في أعلى السكربت أولاً.</div>';return}
  const [a,u,f]=await Promise.all(['app','auth','firestore'].map(n=>import(B+'firebase-'+n+'.js')));F={...u,...f};const app=a.initializeApp(CFG);au=F.getAuth(app);db=F.getFirestore(app);
- F.onAuthStateChanged(au,x=>{Object.values(U).forEach(f=>f&&f());U={};subD='';ME=null;TID=null;TL=null;STF=null;D={school:'',students:[],att:{},tpl:{},transferred:[]};BY={};x?enter(x):loginUI()})}
+ F.onAuthStateChanged(au,x=>{Object.values(U).forEach(f=>f&&f());U={};subD='';ME=null;TID=null;TL=null;STF=null;D={school:'',students:[],att:{},tpl:{},transferred:[],reqTypes:['ولي أمر','سائق','أخ / أخت','الطالب','موظف المدرسة'],recTypes:['السائق','الأخ','ولي الأمر','أخرى']};BY={};x?enter(x):loginUI()})}
 async function enter(x){const em=(x.email||'').toLowerCase();
  if(em.endsWith('@attendance.app')){const a=em.split('@')[0].split('_');TID=a[0];const p=a[1],s=await F.getDoc(dc('staff/'+p)).catch(()=>null);
   if(!s||!s.exists()){LM='رقمك غير مسجل أو انتهى الاشتراك';return F.signOut(au)}ME={phone:p,...s.data()};ME.pages=ME.pages||dp(ME.role)}
@@ -163,7 +164,7 @@ async function enter(x){const em=(x.email||'').toLowerCase();
   if(d){TID=d.id;ME.t=d.data();if(ME.t.exp<Date.now()||!ME.t.active){if(!ME.owner){LM='انتهى الاشتراك أو تم تعطيله. تواصل مع المالك';return F.signOut(au)}TID=null;ME.t=null}}
   else if(!ME.owner){LM='هذا الحساب غير مسجل. تواصل مع المالك';return F.signOut(au)}
   if(ME.owner){if(!TID)ME.role='owner';ME.pages=[...(TID?PG:[]),'own']}}
- if(TID)U.s=F.onSnapshot(dc('school/main'),q=>{const d=q.data()||{};D.school=d.school||'';D.students=d.students||[];D.tpl=d.tpl||{};D.pin=d.pin||[];D.names=d.names||{};D.msgs=d.msgs||[];D.ann=d.ann||null;D.transferred=d.transferred||[];refresh()});
+ if(TID)U.s=F.onSnapshot(dc('school/main'),q=>{const d=q.data()||{};D.school=d.school||'';D.students=d.students||[];D.tpl=d.tpl||{};D.pin=d.pin||[];D.names=d.names||{};D.msgs=d.msgs||[];D.ann=d.ann||null;D.transferred=d.transferred||[];D.reqTypes=d.reqTypes||['ولي أمر','سائق','أخ / أخت','الطالب','موظف المدرسة'];D.recTypes=d.recTypes||['السائق','الأخ','ولي الأمر','أخرى'];refresh()});
  render();toast('مرحباً '+ME.name+' 👋')}
 function subAtt(){subD=S.date;U.a&&U.a();const d=S.date;U.a=F.onSnapshot(dc('att/'+d),q=>{const o=q.data()||{};D.att[d]=fx(o.m);BY[d]=o.by||{};if(d===S.date)refresh()})}
 function refresh(){if(!ME)return;const r=location.hash.slice(1);if(r==='set'&&$('sch'))return;if(r.startsWith('g:')&&$('cols'))$('cols').innerHTML=cols(S.g);else render()}
@@ -171,10 +172,10 @@ function render(){if(!ME)return;$('ttl').textContent=D.school||'حضور وغي�
  const gs=grades(),ok=x=>x.startsWith('g:')?has('g'):has(x);
  let r=decodeURIComponent(location.hash.slice(1));if(!r||!ok(r))r=has('g')&&gs.length?'g:'+gs[0]:['own','inv','stats','sendmsg','printlog','msg','logs','set'].find(has)||'';
  if(r!=='inv')I.k='';if(r!=='stats')SM.k='';nav(r);
- $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='printlog'?pPrintLog():r==='msg'?pMsg():r==='logs'?pLogs():r==='own'?pOwn():pSet();
+ $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='printlog'?pPrintLog():r==='msg'?pMsg():r==='logs'?pLogs():r==='own'?pOwn():r==='ex'?pExcuses():pSet();
  ann();if(r==='inv')loadInv();if(r==='stats')loadMo();if(r==='own'&&!TL)loadT();if(r==='set'){if(!STF)loadStaff();if(X)drawX()}}
 function nav(r){if(!ME)return;const g=has('g')?grades().map(x=>`<a href="#${encodeURIComponent('g:'+x)}" class="${r==='g:'+x?'on':''}">${esc(x)}</a>`).join(''):'';
- const o=[...(has('own')?[['own',pn('own')]]:[]),...(has('stats')?[['stats',pn('stats')]]:[]),...(has('inv')?[['inv',pn('inv')]]:[]),...(has('sendmsg')?[['sendmsg',pn('sendmsg')]]:[]),...(has('printlog')?[['printlog',pn('printlog')]]:[]),...(has('msg')?[['msg',pn('msg')]]:[]),...(has('logs')?[['logs',pn('logs')]]:[]),...(has('set')?[['set',pn('set')]]:[])].map(([k,v])=>`<a href="#${k}" class="${r===k?'on':''}">${v}</a>`).join('');
+ const o=[...(has('own')?[['own',pn('own')]]:[]),...(has('ex')?[['ex',pn('ex')]]:[]),...(has('stats')?[['stats',pn('stats')]]:[]),...(has('inv')?[['inv',pn('inv')]]:[]),...(has('sendmsg')?[['sendmsg',pn('sendmsg')]]:[]),...(has('printlog')?[['printlog',pn('printlog')]]:[]),...(has('msg')?[['msg',pn('msg')]]:[]),...(has('logs')?[['logs',pn('logs')]]:[]),...(has('set')?[['set',pn('set')]]:[])].map(([k,v])=>`<a href="#${k}" class="${r===k?'on':''}">${v}</a>`).join('');
  $('nav').innerHTML=g+(g&&o?'<i></i>':'')+o+'<i></i><span style="color:#fff;padding:0 8px;font-size:13px">مرحباً '+esc(ME.name)+'</span><a href="#" onclick="out();return false">خروج</a>'}
 window.onhashchange=render;
 async function loadInv(){const w=I.m==='w',ds=w?idates():null,a=w?ds[0]:I.mo+'-01',b=w?ds[4]:I.mo+'-31',k=a+b;if(I.k===k)return;I.k=k;
@@ -187,18 +188,24 @@ async function delStaff(p){if(p===ADMIN)return toast('لا يمكن حذف ال�
 function pGrade(g){if(S.g!==g)S.c='';S.g=g;const cl=[...new Set(D.students.filter(s=>s.grade===g).map(s=>s.cls))];
 return `<div class="card row no-print"><div><label>التاريخ</label><input type="date" value="${S.date}" onchange="S.date=this.value;render()"></div><span>${esc(dayName(S.date))} ${hijri(S.date)}</span>${cl.length>1?`<div><label>الفصل</label><select onchange="S.c=this.value;$('cols').innerHTML=cols(S.g)"><option value="">كل الفصول</option>${cl.map(c=>`<option ${S.c===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>`:''}</div>
 <div class="att"><div class="side card no-print"><b>اختر الحالة ثم اضغط على الاسم</b><div id="md" class="md">${modes()}</div></div><div id="cols">${cols(g)}</div></div>`}
-function modes(){return Object.keys(ST).map(k=>`<button class="${S.mode===k?'on':''}" onclick="S.mode='${k}';$('md').innerHTML=modes()"><i class="dot" style="background:${COL[k]}"></i>${ST[k]}</button>`).join('')}
+function modes(){return Object.keys(ST).filter(k=>k!=='x'||has('ex')).map(k=>`<button class="${S.mode===k?'on':''}" onclick="S.mode='${k}';$('md').innerHTML=modes()"><i class="dot" style="background:${COL[k]}"></i>${ST[k]}</button>`).join('')}
 function cols(g){const day=D.att[S.date]||{},ss=D.students.filter(s=>s.grade===g&&(!S.c||s.cls===S.c));
  return [...new Set(ss.map(s=>s.cls))].map(c=>{const L=ss.filter(s=>s.cls===c),n=L.filter(s=>day[s.id]).length;
  return `<div class="col" style="margin-bottom:10px"><h3>${esc(c)}<small>${L.length} طالب${n?' · '+n+' ملاحظة':''}</small></h3><div class="tiles">${L.map(s=>`<button class="tl ${day[s.id]||''}" data-id="${esc(s.id)}" onclick="mark(this.dataset.id)"><i>${esc(s.num)}</i>${esc(s.name)}</button>`).join('')}</div></div>`}).join('')||'<div class="card">لا يوجد طلاب</div>'}
-function mark(id){const d=D.att[S.date]=D.att[S.date]||{},b=BY[S.date]=BY[S.date]||{},same=d[id]===S.mode;
+function mark(id){
  const student=D.students.find(x=>x.id===id);
+ if(S.mode==='x'){
+   if(!has('ex'))return toast('ليس لديك صلاحية الاستئذان');
+   openExcuse(id);
+   return;
+ }
+ const d=D.att[S.date]=D.att[S.date]||{},b=BY[S.date]=BY[S.date]||{},same=d[id]===S.mode;
  if(same){delete d[id];delete b[id];logAction('إلغاء حالة',`إلغاء ${ST[S.mode]} عن ${student?student.name:''}`)}else{d[id]=S.mode;b[id]=ME.name;logAction('تسجيل حالة',`${ST[S.mode]} - ${student?student.name:''}`);if(S.mode==='a'||S.mode==='e')sendManagerNotification(student,S.mode);}
  F.setDoc(dc('att/'+S.date),{m:{[id]:same?F.deleteField():S.mode},by:{[id]:same?F.deleteField():ME.name}},{merge:true}).catch(()=>toast('تعذر الحفظ — تحقق من الاتصال'));
  $('cols').innerHTML=cols(S.g)}
 async function sendManagerNotification(student,status){if(!TID||!student)return;try{await F.addDoc(cl('notifications'),{title:status==='a'?'⚠️ غياب جديد':'📝 غياب بعذر',body:`${student.name} (${lbl(student)}) - ${ST[status]}`,studentId:student.id,date:S.date,by:ME.name,read:false,at:Date.now()});}catch(e){}}
 
-/* ---------- الإحصائية (مبسطة) ---------- */
+/* ---------- الإحصائية ---------- */
 function pStats(){
   const day=D.att[S.date]||{},V=vis(),L=lst();
   const n=t=>L.filter(s=>day[s.id]===t).length;
@@ -213,10 +220,11 @@ function pStats(){
     ${c(n('a'),'غياب بدون عذر','var(--a)')}
     ${c(n('e'),'غياب بعذر','var(--e)')}
     ${c(n('l'),'متأخرون','var(--l)')}
+    ${c(n('x'),'مستأذنون','#8b5cf6')}
   </div>`;
 }
 
-/* ---------- صفحة إرسال الغياب (فيها التحليل) ---------- */
+/* ---------- صفحة إرسال الغياب ---------- */
 function pSendMsg(){
   return `<div class="card"><h2>📨 إرسال رسائل الغياب</h2><p class="hint">هنا يمكنك إرسال رسائل لأولياء الأمور وتصدير التحليل الشهري.</p></div>
   ${ana()}
@@ -372,7 +380,7 @@ function pInv(){
   </div>`;
 }
 
-/* ---------- سجل الغياب المطبوع (النسخة الورقية) ---------- */
+/* ---------- سجل الغياب المطبوع ---------- */
 function pPrintLog() {
   const month = SM.mo;
   const daysInMonth = new Date(month.slice(0,4), month.slice(5,7), 0).getDate();
@@ -390,15 +398,13 @@ function pPrintLog() {
     });
   } else { students.sort(srt); }
 
-  // تقسيم الأيام إلى أسابيع
   let weekCounter = 0;
   
-  // أعمدة الأيام
   let dayHeaders = '';
   days.forEach((d, i) => {
     const dayNum = i + 1;
     const dateObj = new Date(d + 'T12:00');
-    const dayOfWeek = dateObj.getDay(); // 0 = الأحد
+    const dayOfWeek = dateObj.getDay();
     
     if (dayOfWeek === 0 || i === 0) {
       weekCounter++;
@@ -410,7 +416,6 @@ function pPrintLog() {
     dayHeaders += `<th class="day-col ${weekClass}" style="border:1px solid #1e3c72; font-size:9px; writing-mode:vertical-rl; text-orientation:mixed; height:80px;">${dayName} ${dayNum}</th>`;
   });
 
-  // صفوف الطلاب
   let rowsHtml = '';
   students.forEach((s, idx) => {
     let cells = '';
@@ -446,7 +451,6 @@ function pPrintLog() {
     </tr>`;
   });
 
-  // الإجمالي اليومي
   let footerCells = '';
   let footWeekCounter = 0;
   days.forEach((d, i) => {
@@ -527,14 +531,39 @@ async function pLogs(){
 /* ---------- الإعدادات ---------- */
 function pSet(){return `<div class="card"><h2>اسم المدرسة</h2><div class="row"><input id="sch" value="${esc(D.school)}" style="min-width:260px"><button class="btn" onclick="D.school=$('sch').value.trim();save();render();toast('تم الحفظ')">حفظ</button></div></div>
 <div class="card"><h2>رابط دخول الموظفين</h2><p dir="ltr" style="word-break:break-all"><b>${lnk()}</b></p><button class="btn g" onclick="navigator.clipboard.writeText(lnk());toast('تم النسخ')">نسخ الرابط</button><p class="hint">أرسله للموظفين ليدخلوا بأرقام جوالاتهم.</p></div>
+
+<div class="card">
+  <h2>إعدادات أنواع الاستئذان</h2>
+  <div class="row">
+    <div style="flex:1;min-width:250px">
+      <label>أنواع المستأذنين (من طلب الاستئذان)</label>
+      <textarea id="reqTypesIn" rows="4" style="width:100%">${(D.reqTypes||[]).join('\n')}</textarea>
+    </div>
+    <div style="flex:1;min-width:250px">
+      <label>أنواع المستلمين (من جاء للاستلام)</label>
+      <textarea id="recTypesIn" rows="4" style="width:100%">${(D.recTypes||[]).join('\n')}</textarea>
+    </div>
+  </div>
+  <p style="margin-top:10px"><button class="btn" onclick="saveExcTypes()">حفظ الأنواع</button></p>
+  <p class="hint">اكتب كل نوع في سطر منفصل.</p>
+</div>
+
 <div class="card"><h2>📥 استيراد الغياب من Google Sheets</h2><p class="hint">استورد سجل الغياب الماضي من جداول Google Sheets.</p><div class="form-group"><label>الروابط (رابط واحد في كل سطر):</label><textarea id="gsUrls" rows="5" placeholder="https://docs.google.com/spreadsheets/d/SHEET_ID/export?format=csv" style="width:100%;font-family:monospace;font-size:11px;direction:ltr;"></textarea></div><div class="row"><button class="btn" onclick="importFromGoogleSheets()">📥 بدء الاستيراد</button><button class="btn g" onclick="convertLinks()">🔗 تحويل روابط edit إلى CSV</button></div><p class="hint" style="margin-top:8px"><b>كيف أحصل على رابط CSV؟</b><br>ملف ← مشاركة ← نشر على الويب ← اختر (CSV) ← انشر ← انسخ الرابط.<br><b>أو</b> الصق روابط (edit) واستخدم زر التحويل.</p></div>
-<div class="card"><h2>المستخدمون (الدخول برقم الجوال)</h2><p class="hint">رقم الجوال هو الرقم السري.</p><div class="row"><div><label>الاسم</label><input id="sn"></div><div><label>الجوال</label><input id="sp" type="tel" maxlength="10" placeholder="05xxxxxxxx"></div><div><label>الصف (اختياري)</label><input id="ss"></div></div><div class="pgs"><b>الصفحات:</b>${PG.map(k=>`<label><input type="checkbox" class="pg" value="${k}" ${k==='g'||k==='inv'?'checked':''}> ${pn(k)}</label>`).join('')}<button class="btn" onclick="addStaff()">حفظ المستخدم</button></div><p class="hint">ارفع ملف Excel بأعمدة: الاسم، الجوال، الصلاحية، الصف.</p><input type="file" accept=".xlsx,.xls,.csv" onchange="pickFile(event,'p')"><div id="xbp"></div><div id="stf" class="tiles bg">${stf()}</div></div>
+<div class="card"><h2>المستخدمون (الدخول برقم الجوال)</h2><p class="hint">رقم الجوال هو الرقم السري.</p><div class="row"><div><label>الاسم</label><input id="sn"></div><div><label>الجوال</label><input id="sp" type="tel" maxlength="10" placeholder="05xxxxxxxx"></div><div><label>الصف (اختياري)</label><input id="ss"></div></div><div class="pgs"><b>الصفحات:</b>${PG.map(k=>`<label><input type="checkbox" class="pg" value="${k}" ${k==='g'||k==='ex'||k==='inv'?'checked':''}> ${pn(k)}</label>`).join('')}<button class="btn" onclick="addStaff()">حفظ المستخدم</button></div><p class="hint">ارفع ملف Excel بأعمدة: الاسم، الجوال، الصلاحية، الصف.</p><input type="file" accept=".xlsx,.xls,.csv" onchange="pickFile(event,'p')"><div id="xbp"></div><div id="stf" class="tiles bg">${stf()}</div></div>
 <div class="card"><h2>استيراد الطلاب من Excel</h2><input type="file" accept=".xlsx,.xls,.csv" onchange="pickFile(event,'s')"><div id="xbs"></div><p class="hint"><button class="btn r" onclick="delAll()">حذف جميع الطلاب</button><br>الطلاب الحاليون: ${D.students.length}.</p></div>
 <div class="card" id="mv">${mv()}</div>
 <div class="card" id="rnm">${rn()}</div>
 <div class="card"><h2>حذف الفصول والصفوف</h2><p class="hint">حذف فصل بالكامل (يُحذف الطلاب من القائمة الحالية، ولكن يبقى سجلهم في الأرشيف).</p><div class="row">${[...new Set(D.students.map(s=>s.grade+'|'+s.cls))].map(k=>`<div style="display:flex; align-items:center; gap:5px;"><span>${esc(k.replace('|',' / '))}</span><button class="btn r" onclick="delClass('${esc(k)}')">حذف</button></div>`).join('')}</div></div>
-<div class="card"><h2>أسماء الصفحات</h2><div class="row">${['stats','inv','printlog','msg','sendmsg','logs','set'].map(k=>`<div><label>${PN[k]}</label><input id="pn_${k}" value="${esc(pn(k))}"></div>`).join('')}<button class="btn" onclick="savePn()">حفظ</button></div></div>
+<div class="card"><h2>أسماء الصفحات</h2><div class="row">${['stats','inv','printlog','msg','sendmsg','logs','set','ex'].map(k=>`<div><label>${PN[k]}</label><input id="pn_${k}" value="${esc(pn(k))}"></div>`).join('')}<button class="btn" onclick="savePn()">حفظ</button></div></div>
 <div class="card"><h2>نماذج الرسائل</h2><p class="hint">المتغيرات: {student} {grade} {class} {date} {day} {school}</p><label>رسالة الغياب</label><textarea id="tA" rows="5">${esc(tpl('abs'))}</textarea><label style="margin-top:8px">رسالة التأخر</label><textarea id="tL" rows="5">${esc(tpl('late'))}</textarea><p><button class="btn" onclick="D.tpl={abs:$('tA').value,late:$('tL').value};save();toast('تم حفظ الرسائل')">حفظ الرسائل</button> <button class="btn g" onclick="D.tpl={};save();render()">استعادة الأصل</button></p></div>`}
+
+function saveExcTypes(){
+  D.reqTypes = $('reqTypesIn').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  D.recTypes = $('recTypesIn').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  if(!D.reqTypes.length) D.reqTypes = ['ولي أمر', 'سائق', 'أخ / أخت', 'الطالب', 'موظف المدرسة'];
+  if(!D.recTypes.length) D.recTypes = ['السائق', 'الأخ', 'ولي الأمر', 'أخرى'];
+  save(); toast('✅ تم حفظ الأنواع');
+}
 
 function delClass(k){
   if(!confirm(`هل أنت متأكد من حذف الفصل ${k.replace('|',' / ')}؟\nسيتم حذف جميع طلاب هذا الفصل من القائمة الحالية.`)) return;
@@ -548,7 +577,7 @@ return `<h2>الطلاب ونقلهم بين الفصول</h2><p class="hint">ا
 <div class="tiles">${L.map(s=>`<button class="tl w ${M.s.has(s.id)?'s':''}" data-id="${esc(s.id)}" onclick="mvT(this.dataset.id)"><i>${esc(s.num)}</i>${(D.pin||[]).includes(s.id)?'📌 ':''}${esc(s.name)}<small>${esc(lbl(s))}</small></button>`).join('')}</div>
 <div class="row"><div><label>نقل المحدد (${M.s.size}) إلى</label><select id="tg">${cl.map(o).join('')}<option value="+">+ فصل جديد…</option><option value="out">🚪 نقل لمدرسة أخرى</option></select></div><button class="btn" onclick="mvGo()">نقل</button><button class="btn r" onclick="mvDel()">حذف المحدد</button><button class="btn g" onclick="pinSel(1)">📌 تثبيت غائباً</button><button class="btn g" onclick="pinSel(0)">إلغاء التثبيت</button></div>`}
 function pinSel(on){if(!M.s.size)return toast('حدد طلاباً أولاً');const p=new Set(D.pin||[]);M.s.forEach(i=>on?p.add(i):p.delete(i));D.pin=[...p];M.s=new Set();save();subAtt();mvR();toast(on?'تم التثبيت':'أُلغي التثبيت')}
-function savePn(){D.names={};['stats','inv','printlog','msg','sendmsg','logs','set'].forEach(k=>{const v=$('pn_'+k).value.trim();if(v&&v!==PN[k])D.names[k]=v});save();render();toast('تم')}
+function savePn(){D.names={};['stats','inv','printlog','msg','sendmsg','logs','set','ex'].forEach(k=>{const v=$('pn_'+k).value.trim();if(v&&v!==PN[k])D.names[k]=v});save();render();toast('تم')}
 function ann(){if(ME.t&&ME.t.exp-Date.now()<6048e5)$('main').insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fdecec">⚠️ ينتهي اشتراكك في ${new Date(ME.t.exp).toISOString().slice(0,10)}</div>`);if(D.ann&&D.ann.until>=iso(new Date()))$('main').insertAdjacentHTML('afterbegin',`<div class="card" style="background:#fff6df;border-color:#f0c36d">📢 ${esc(D.ann.text)}</div>`)}
 async function loadMo(){const a=SM.mo+'-01',b=SM.mo+'-31';if(SM.k===a)return;SM.k=a;const q=await F.getDocs(F.query(cl('att'),F.where(F.documentId(),'>=',a),F.where(F.documentId(),'<=',b)));q.forEach(x=>{if(x.id!==subD){D.att[x.id]=fx(x.data().m);BY[x.id]=x.data().by||{}}});if(location.hash==='#stats'||location.hash==='#sendmsg')render()}
 
@@ -761,7 +790,7 @@ function tTog(id){const c=TL.find(x=>x.id===id);tSet(id,{active:!c.active})}
 async function tDel(id){if(!confirm('حذف هذا العميل؟'))return;await F.deleteDoc(F.doc(db,'tenants/'+id));loadT()}
 async function addT(){const e=$('ce').value.trim().toLowerCase(),n=$('cn').value.trim();if(!n||!/^\S+@\S+\.\S+$/.test(e))return toast('اكتب الاسم وإيميل Google صحيحاً');await F.setDoc(F.doc(db,'tenants/'+Math.random().toString(36).slice(2,10)),{name:n,email:e,active:true,exp:Date.now()+(+$('cm').value)*864e5,created:Date.now()});$('cn').value=$('ce').value='';loadT()}
 function pOwn(){return `<div class="card"><h2>إضافة عميل</h2><div class="row"><div><label>الاسم</label><input id="cn"></div><div><label>إيميل Google</label><input id="ce" type="email" dir="ltr"></div><div><label>المدة</label><select id="cm"><option value="30">شهر</option><option value="90">3 أشهر</option><option value="180">6 أشهر</option><option value="365" selected>سنة</option></select></div><button class="btn" onclick="addT()">إضافة</button></div></div><div class="card"><h2>العملاء</h2><div id="tl" class="tiles bg">${tlh()}</div></div>`}
-/* ===== نسخ الغائبين لنور (معدّل: يضيف الفصل c ونوع الغياب t) ===== */
+/* ===== نسخ الغائبين لنور ===== */
 async function noorCopy(){const day=D.att[S.date]||{},L=lst().filter(s=>['a','e'].includes(day[s.id])&&(!S.sel.size||S.sel.has(s.id)));if(!L.length)return toast('لا يوجد غائبون');const x='NOORABS:'+JSON.stringify({d:S.date+' / '+hijri(S.date),n:L.map(s=>({n:s.name,g:s.grade,c:s.cls,t:day[s.id]}))});try{await navigator.clipboard.writeText(x);toast('تم نسخ '+L.length+' اسم')}catch(e){prompt('انسخ هذا النص:',x)}}
 async function addStaff(){const n=$('sn').value.trim(),p=np($('sp').value),pg=[...document.querySelectorAll('.pg:checked')].map(x=>x.value);if(!n||!/^05\d{8}$/.test(p)||!pg.length)return toast('اكتب الاسم ورقماً صحيحاً واختر صفحة');const q=p===ADMIN?PG.slice():pg;await F.setDoc(dc('staff/'+p),{name:n,phone:p,pages:q,role:rl(q),scope:$('ss').value.trim()});['sn','sp','ss'].forEach(i=>$(i).value='');toast('تم الحفظ');loadStaff()}
 function editStaff(p){const s=STF.find(x=>x.phone===p);if(!s)return;$('sn').value=s.name;$('sp').value=s.phone;$('ss').value=s.scope||'';const pg=s.pages||dp(s.role);document.querySelectorAll('.pg').forEach(c=>c.checked=pg.includes(c.value));$('sn').scrollIntoView({block:'center'})}
@@ -822,7 +851,7 @@ function drawP(e){const o=X.out,s=X.k==='s',ks=s?[...new Set(o.map(x=>x.grade+'|
  e.innerHTML=`<h3>معاينة قبل الحفظ</h3><p><b>${sum}</b></p>${ks.map(k=>{const L=o.filter(x=>!s||x.grade+'|'+x.cls===k);return `${s?`<div class="hint">${esc(k.replace('|',' / '))} (${L.length})</div>`:''}<div class="tiles">${L.map(x=>`<div class="tl ${x.bad?'a':'w'}"><b>${esc(x.name)}</b><small dir="ltr">${esc(s?x.num:x.phone)}</small>${s?'':`<small>${pgTxt(x.pages)}</small>`}</div>`).join('')}</div>`}).join('')}<button class="btn" onclick="commit()">حفظ</button> <button class="btn g" onclick="X.out=null;drawX()">رجوع</button>`}
 async function commit(){const k=X.k,o=X.out;try{if(k==='s'){const a=o.map(({nw,...r})=>r);D.students=X.rep?a:[...D.students,...a];save()}else{const b=F.writeBatch(db);o.filter(x=>!x.bad).forEach(x=>b.set(dc('staff/'+x.phone),{name:x.name,phone:x.phone,role:x.role,pages:x.pages,scope:x.scope}));await b.commit();STF=null}}catch(e){return toast('تعذر الحفظ')}X=null;toast('تم الحفظ');if(k==='s'){M.s=new Set();location.hash='g:'+(grades()[0]||'');if(!grades().length)render()}else render()}
 
-/* ==================== استيراد الغياب من Google Sheets (Wide Format) ==================== */
+/* ==================== استيراد الغياب من Google Sheets ==================== */
 function convertLinks(){
   const textarea=$('gsUrls');
   if(!textarea)return;
@@ -1016,6 +1045,147 @@ function parseCSV(text){
   return rows;
 }
 /* ==================== نهاية استيراد Google Sheets ==================== */
+
+/* ==================== نظام الاستئذان ==================== */
+async function loadExcuses() {
+  if (!TID) return;
+  try {
+    const q = await F.getDocs(F.query(cl('excuses'), F.orderBy('at', 'desc'), F.limit(500)));
+    EX.list = q.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) {
+    try {
+      const q = await F.getDocs(cl('excuses'));
+      EX.list = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b)=>b.at-a.at);
+    } catch (e2) { EX.list = []; }
+  }
+  EX.loaded = true;
+}
+
+function openExcuse(sid) {
+  const s = D.students.find(x => x.id === sid);
+  if (!s) return;
+  EX.student = s;
+  const now = new Date();
+  const reqTypes = D.reqTypes || ['ولي أمر', 'سائق', 'أخ / أخت', 'الطالب', 'موظف المدرسة'];
+  const recTypes = D.recTypes || ['السائق', 'الأخ', 'ولي الأمر', 'أخرى'];
+
+  const h = `
+  <div id="excModal" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:14px" onclick="if(event.target===this)closeExcuse()">
+    <div class="card" style="max-width:500px;width:100%;max-height:90vh;overflow-y:auto;background:#fff;color:#16283c" onclick="event.stopPropagation()">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h2 style="margin:0">📋 استئذان: ${esc(s.name)}</h2>
+        <button class="btn g" onclick="closeExcuse()">✕</button>
+      </div>
+      <p class="hint">الصف: ${esc(lbl(s))} — ${hijri(iso(now))} — الوقت: ${pad(now.getHours())}:${pad(now.getMinutes())}</p>
+
+      <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px;">
+        <h3 style="margin:0 0 8px; font-size:14px; color:#8b5cf6;">1. من طلب الاستئذان؟</h3>
+        <label>النوع</label>
+        <select id="exReqType" style="width:100%;margin-bottom:6px">${reqTypes.map(t=>`<option>${t}</option>`).join('')}</select>
+        <label>الاسم</label>
+        <input id="exName" value="" style="width:100%;margin-bottom:6px">
+        <label>رقم الجوال (اختياري)</label>
+        <input id="exPhone" type="tel" style="width:100%;margin-bottom:6px" dir="ltr">
+      </div>
+
+      <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px;">
+        <h3 style="margin:0 0 8px; font-size:14px; color:#8b5cf6;">2. من جاء لاستلام الطالب؟</h3>
+        <label>النوع</label>
+        <select id="exRecType" style="width:100%;margin-bottom:6px">${recTypes.map(t=>`<option>${t}</option>`).join('')}</select>
+        <label>الاسم</label>
+        <input id="exRecName" value="" style="width:100%;margin-bottom:6px">
+        <label>رقم الجوال (اختياري)</label>
+        <input id="exRecPhone" type="tel" style="width:100%;margin-bottom:6px" dir="ltr">
+      </div>
+
+      <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px;">
+        <h3 style="margin:0 0 8px; font-size:14px; color:#8b5cf6;">3. تفاصيل إضافية</h3>
+        <label>الوسيلة</label>
+        <select id="exMethod" style="width:100%;margin-bottom:6px">
+          <option>شفهي</option><option>اتصال هاتفي</option><option>واتساب</option><option>رسالة / نموذج</option>
+        </select>
+        <label>السبب (اختياري)</label>
+        <textarea id="exReason" rows="2" style="width:100%;margin-bottom:6px"></textarea>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn" style="flex:1;background:#8b5cf6" onclick="saveExcuse()">✅ حفظ الاستئذان</button>
+        <button class="btn g" onclick="closeExcuse()">إلغاء</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.insertAdjacentHTML('beforeend', h);
+}
+
+function closeExcuse() {
+  EX.student = null;
+  const m = document.getElementById('excModal');
+  if (m) m.remove();
+}
+
+async function saveExcuse() {
+  if (!EX.student) return;
+  const s = EX.student;
+  const now = new Date();
+  
+  const exReqType = document.getElementById('exReqType').value;
+  const exName = document.getElementById('exName').value.trim();
+  const exPhone = np(document.getElementById('exPhone').value);
+  const exRecType = document.getElementById('exRecType').value;
+  const exRecName = document.getElementById('exRecName').value.trim();
+  const exRecPhone = np(document.getElementById('exRecPhone').value);
+  const exMethod = document.getElementById('exMethod').value;
+  const exReason = document.getElementById('exReason').value.trim();
+  
+  if(!exName) return toast('اكتب اسم المستأذن');
+
+  const data = {
+    studentId: s.id, studentName: s.name, grade: s.grade, cls: s.cls,
+    date: iso(now), time: pad(now.getHours()) + ':' + pad(now.getMinutes()), at: now.getTime(),
+    requesterType: exReqType,
+    requesterName: exName,
+    requesterPhone: exPhone,
+    receiverType: exRecType,
+    receiverName: exRecName,
+    receiverPhone: exRecPhone,
+    method: exMethod,
+    reason: exReason,
+    by: ME.name
+  };
+
+  try {
+    await F.addDoc(cl('excuses'), data);
+    await F.setDoc(dc('att/' + S.date), { m: { [s.id]: 'x' }, by: { [s.id]: ME.name } }, { merge: true });
+    D.att[S.date] = D.att[S.date] || {}; D.att[S.date][s.id] = 'x';
+    BY[S.date] = BY[S.date] || {}; BY[S.date][s.id] = ME.name;
+    logAction('استئذان', `${s.name} - ${data.requesterType} (${exName}) - ${data.method}`);
+    toast('✅ تم تسجيل الاستئذان');
+    closeExcuse();
+    await loadExcuses();
+    render();
+  } catch (e) { toast('❌ تعذر الحفظ: ' + e.message); }
+}
+
+function pExcuses() {
+  if (!EX.loaded) loadExcuses().then(() => { if (location.hash === '#ex') render(); });
+  const list = EX.list || [];
+  return `
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">📋 سجل الاستئذان (${list.length})</h2>
+      <button class="btn g" onclick="loadExcuses().then(render)">🔄 تحديث</button>
+    </div>
+    ${list.length ? `<div style="overflow-x:auto;margin-top:10px"><table>
+        <thead><tr><th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th><th>المستأذِن (الطالب)</th><th>المستلم (الذي جاء)</th><th>الوسيلة</th><th>السبب</th></tr></thead>
+        <tbody>${list.map((e,i)=>`<tr>
+          <td>${i+1}</td><td>${esc(e.studentName)}</td><td>${esc(e.date)}</td><td dir="ltr">${esc(e.time)}</td>
+          <td>${esc(e.requesterName)} <small>(${esc(e.requesterType)})</small><br><small dir="ltr" style="color:#16a34a">${e.requesterPhone||''}</small></td>
+          <td>${esc(e.receiverName||'—')} <small>(${esc(e.receiverType||'—')})</small><br><small dir="ltr" style="color:#16a34a">${e.receiverPhone||''}</small></td>
+          <td>${esc(e.method)}</td><td>${esc(e.reason||'—')}</td>
+        </tr>`).join('')}</tbody></table></div>` : '<p>لا توجد استئذانات مسجلة بعد.</p>'}
+  </div>`;
+}
+/* ==================== نهاية نظام الاستئذان ==================== */
 
 start();
 </script>
