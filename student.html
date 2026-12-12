@@ -1180,13 +1180,24 @@ function pExcuses() {
       <button class="btn g" onclick="loadExcuses().then(render)">🔄 تحديث</button>
     </div>
     ${list.length ? `<div style="overflow-x:auto;margin-top:10px"><table>
-        <thead><tr><th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th><th>المستأذِن</th><th>المستلم</th><th>من سمح</th><th>الوسيلة</th><th>السبب</th><th>إجراءات</th></tr></thead>
+        <thead><tr>
+          <th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th>
+          <th>المستأذِن</th><th>المستلم</th><th>من سمح</th><th>الوسيلة</th><th>السبب</th><th>إجراءات</th>
+        </tr></thead>
         <tbody>${list.map((e,i)=>`<tr>
-          <td>${i+1}</td><td>${esc(e.studentName)}</td><td>${esc(e.date)}</td><td dir="ltr">${esc(e.time)}</td>
-          <td>${esc(e.requesterName)} <small>(${esc(e.requesterType)})</small><br><small dir="ltr" style="color:#16a34a">${e.requesterPhone||''}</small></td>
-          <td>${esc(e.receiverName||'—')} <small>(${esc(e.receiverType||'—')})</small><br><small dir="ltr" style="color:#16a34a">${e.receiverPhone||''}</small></td>
-          <td><b>${esc(e.by || '—')}</b></td>
-<td>${esc(e.method)}</td><td>${esc(e.reason||'—')}</td>
+          <td>${i+1}</td>
+          <td>${esc(e.studentName)}</td>
+          <td>${esc(e.date)}</td>
+          <td dir="ltr">${esc(e.time)}</td>
+          <td>${esc(e.requesterName)} <small>(${esc(e.requesterType)})</small></td>
+          <td>${esc(e.receiverName||'—')} <small>(${esc(e.receiverType||'—')})</small></td>
+          <td style="color:#1c4e80; font-weight:bold;">${esc(e.by || '—')}</td>
+          <td>${esc(e.method)}</td>
+          <td>${esc(e.reason||'—')}</td>
+          <td style="white-space:nowrap">
+            <button class="btn g" style="padding:4px 8px;font-size:12px" onclick="editExcuse('${e.id}')">✏️ تعديل</button>
+            <button class="btn r" style="padding:4px 8px;font-size:12px" onclick="delExcuse('${e.id}')">🗑️ حذف</button>
+          </td>
         </tr>`).join('')}</tbody></table></div>` : '<p>لا توجد استئذانات مسجلة بعد.</p>'}
   </div>`;
 }
