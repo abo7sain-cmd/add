@@ -121,7 +121,7 @@ const T0={abs:'المكرم ولي أمر الطالب: {student}\nالصف: {cl
 const save=()=>{if(ME&&ME.role==='admin'&&TID)F.setDoc(dc('school/'+'main'),{school:D.school,students:D.students,tpl:D.tpl,pin:D.pin||[],names:D.names||{},msgs:D.msgs||[],ann:D.ann||null,transferred:D.transferred||[],reqTypes:D.reqTypes||[],recTypes:D.recTypes||[]}).catch(()=>toast('تعذر الحفظ'))},tpl=k=>D.tpl[k]||T0[k];
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('cls|'+s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 let S={date:iso(new Date()),mode:'a',g:'',c:'',sel:new Set(),sent:new Set()},I={m:'w',d:iso(new Date()),mo:iso(new Date()).slice(0,7),c:'',sort:'default'},X=null,SM={mo:iso(new Date()).slice(0,7),k:''},MS={t:'all',sent:new Set(),basket:new Set(),tempSel:new Set(),currentClass:''};
-let EX={student:null, list:[], loaded:false};
+let EX={student:null, list:[], loaded:false, editId:null};
 const ST={a:'غائب بدون عذر',e:'غائب بعذر',l:'متأخر',x:'مستأذن'},COL={a:'var(--a)',e:'var(--e)',l:'var(--l)',x:'#8b5cf6'};
 const grades=()=>[...new Set(D.students.map(s=>s.grade))].filter(g=>!ME||!ME.scope||g===ME.scope),lbl=s=>s.cls===s.grade?s.grade:s.grade+' / '+s.cls;
 const dayName=d=>new Date(d+'T12:00').toLocaleDateString('ar-SA',{weekday:'long'});
@@ -346,7 +346,7 @@ function pInv(){
   
   <div class="card">
     <h2>${esc(D.school)} — ${esc(pn('inv'))} ${w?'الأسبوعي':'الشهري'}</h2>
-    <p class="hint">${w?ds[0]+' إلى '+ds[4]:esc(I.mo)} · غ = بدون عذر · ع = بعذر · ت = تأخر · اضغط على خانة اليوم لإلغاء الغياب</p>
+    <p class="hint">${w?ds[0]+' إلى '+ds[4]:esc(I.mo)} · غ = بدون عذر · ع = بعذر · ت = تأخر · إ = مستأذن · اضغط على خانة اليوم لإلغاء الغياب</p>
     
     <table>
       <thead>
@@ -1062,202 +1062,11 @@ async function loadExcuses() {
   EX.loaded = true;
 }
 
-function openExcuse(sid) {
+function openExcuse(sid, existingData = null) {
   const s = D.students.find(x => x.id === sid);
   if (!s) return;
   EX.student = s;
-  const now = new Date();
-  const reqTypes = D.reqTypes || ['ولي أمر', 'سائق', 'أخ / أخت', 'الطالب', 'موظف المدرسة'];
-  const recTypes = D.recTypes || ['السائق', 'الأخ', 'ولي الأمر', 'أخرى'];
-
-  const h = `
-  <div id="excModal" style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:14px" onclick="if(event.target===this)closeExcuse()">
-    <div class="card" style="max-width:500px;width:100%;max-height:90vh;overflow-y:auto;background:#fff;color:#16283c" onclick="event.stopPropagation()">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <h2 style="margin:0">📋 استئذان: ${esc(s.name)}</h2>
-        <button class="btn g" onclick="closeExcuse()">✕</button>
-      </div>
-      <p class="hint">الصف: ${esc(lbl(s))} — ${hijri(iso(now))} — الوقت: ${pad(now.getHours())}:${pad(now.getMinutes())}</p>
-
-      <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px;">
-        <h3 style="margin:0 0 8px; font-size:14px; color:#8b5cf6;">1. من طلب الاستئذان؟</h3>
-        <label>النوع</label>
-        <select id="exReqType" style="width:100%;margin-bottom:6px">${reqTypes.map(t=>`<option>${t}</option>`).join('')}</select>
-        <label>الاسم</label>
-        <input id="exName" value="" style="width:100%;margin-bottom:6px">
-        <label>رقم الجوال (اختياري)</label>
-        <input id="exPhone" type="tel" style="width:100%;margin-bottom:6px" dir="ltr">
-      </div>
-
-      <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px;">
-        <h3 style="margin:0 0 8px; font-size:14px; color:#8b5cf6;">2. من جاء لاستلام الطالب؟</h3>
-        <label>النوع</label>
-        <select id="exRecType" style="width:100%;margin-bottom:6px">${recTypes.map(t=>`<option>${t}</option>`).join('')}</select>
-        <label>الاسم</label>
-        <input id="exRecName" value="" style="width:100%;margin-bottom:6px">
-        <label>رقم الجوال (اختياري)</label>
-        <input id="exRecPhone" type="tel" style="width:100%;margin-bottom:6px" dir="ltr">
-      </div>
-
-      <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px;">
-        <h3 style="margin:0 0 8px; font-size:14px; color:#8b5cf6;">3. تفاصيل إضافية</h3>
-        <label>الوسيلة</label>
-        <select id="exMethod" style="width:100%;margin-bottom:6px">
-          <option>شفهي</option><option>اتصال هاتفي</option><option>واتساب</option><option>رسالة / نموذج</option>
-        </select>
-        <label>السبب (اختياري)</label>
-        <textarea id="exReason" rows="2" style="width:100%;margin-bottom:6px"></textarea>
-      </div>
-
-      <div style="display:flex;gap:8px;margin-top:12px">
-        <button class="btn" style="flex:1;background:#8b5cf6" onclick="saveExcuse()">✅ حفظ الاستئذان</button>
-        <button class="btn g" onclick="closeExcuse()">إلغاء</button>
-      </div>
-    </div>
-  </div>`;
-  document.body.insertAdjacentHTML('beforeend', h);
-}
-
-function closeExcuse() {
-  EX.student = null;
-  const m = document.getElementById('excModal');
-  if (m) m.remove();
-}
-
-async function saveExcuse() {
-  if (!EX.student) return;
-  const s = EX.student;
-  const now = new Date();
-  
-  const exReqType = document.getElementById('exReqType').value;
-  const exName = document.getElementById('exName').value.trim();
-  const exPhone = np(document.getElementById('exPhone').value);
-  const exRecType = document.getElementById('exRecType').value;
-  const exRecName = document.getElementById('exRecName').value.trim();
-  const exRecPhone = np(document.getElementById('exRecPhone').value);
-  const exMethod = document.getElementById('exMethod').value;
-  const exReason = document.getElementById('exReason').value.trim();
-  
-  if(!exName) return toast('اكتب اسم المستأذن');
-
-  const data = {
-    studentId: s.id, studentName: s.name, grade: s.grade, cls: s.cls,
-    date: iso(now), time: pad(now.getHours()) + ':' + pad(now.getMinutes()), at: now.getTime(),
-    requesterType: exReqType,
-    requesterName: exName,
-    requesterPhone: exPhone,
-    receiverType: exRecType,
-    receiverName: exRecName,
-    receiverPhone: exRecPhone,
-    method: exMethod,
-    reason: exReason,
-    by: ME.name // حفظ اسم من سمح
-  };
-
-  try {
-    await F.addDoc(cl('excuses'), data);
-    await F.setDoc(dc('att/' + S.date), { m: { [s.id]: 'x' }, by: { [s.id]: ME.name } }, { merge: true });
-    D.att[S.date] = D.att[S.date] || {}; D.att[S.date][s.id] = 'x';
-    BY[S.date] = BY[S.date] || {}; BY[S.date][s.id] = ME.name;
-    
-    logAction('استئذان', `${s.name} - ${data.requesterType} (${exName}) - ${data.method}`);
-    toast('✅ تم تسجيل الاستئذان');
-    closeExcuse();
-    await loadExcuses();
-    
-    $('cols').innerHTML = cols(S.g); // تحديث الألوان فوراً
-    render();
-  } catch (e) { toast('❌ تعذر الحفظ: ' + e.message); }
-}
-
-function pExcuses() {
-  if (!EX.loaded) loadExcuses().then(() => { if (location.hash === '#ex') render(); });
-  const list = EX.list || [];
-  return `
-  <div class="card">
-    <div class="row" style="justify-content:space-between">
-      <h2 style="margin:0">📋 سجل الاستئذان (${list.length})</h2>
-      <button class="btn g" onclick="loadExcuses().then(render)">🔄 تحديث</button>
-    </div>
-    ${list.length ? `<div style="overflow-x:auto;margin-top:10px"><table>
-        <thead><tr>
-          <th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th>
-          <th>المستأذِن</th><th>المستلم</th><th>من سمح</th><th>الوسيلة</th><th>السبب</th><th>إجراءات</th>
-        </tr></thead>
-        <tbody>${list.map((e,i)=>`<tr>
-          <td>${i+1}</td>
-          <td>${esc(e.studentName)}</td>
-          <td>${esc(e.date)}</td>
-          <td dir="ltr">${esc(e.time)}</td>
-          <td>${esc(e.requesterName)} <small>(${esc(e.requesterType)})</small></td>
-          <td>${esc(e.receiverName||'—')} <small>(${esc(e.receiverType||'—')})</small></td>
-          <td style="color:#1c4e80; font-weight:bold;">${esc(e.by || '—')}</td>
-          <td>${esc(e.method)}</td>
-          <td>${esc(e.reason||'—')}</td>
-          <td style="white-space:nowrap">
-            <button class="btn g" style="padding:4px 8px;font-size:12px" onclick="editExcuse('${e.id}')">✏️ تعديل</button>
-            <button class="btn r" style="padding:4px 8px;font-size:12px" onclick="delExcuse('${e.id}')">🗑️ حذف</button>
-          </td>
-        </tr>`).join('')}</tbody></table></div>` : '<p>لا توجد استئذانات مسجلة بعد.</p>'}
-  </div>`;
-}
-/* ==================== نهاية نظام الاستئذان ==================== */
-/* ==================== تحديثات الاستئذان (تعديل وحذف) ==================== */
-
-// 1. تحديث دالة العرض لإضافة أزرار التعديل والحذف
-const original_pExcuses = pExcuses;
-pExcuses = function() {
-  if (!EX.loaded) loadExcuses().then(() => { if (location.hash === '#ex') render(); });
-  const list = EX.list || [];
-  
-  return `
-  <div class="card">
-    <div class="row" style="justify-content:space-between">
-      <h2 style="margin:0">📋 سجل الاستئذان (${list.length})</h2>
-      <button class="btn g" onclick="loadExcuses().then(render)">🔄 تحديث</button>
-    </div>
-    ${list.length ? `<div style="overflow-x:auto;margin-top:10px"><table>
-        <thead><tr>
-          <th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th>
-          <th>المستأذِن</th><th>المستلم</th><th>الوسيلة</th><th>السبب</th><th>إجراءات</th>
-        </tr></thead>
-        <tbody>${list.map((e,i)=>`<tr>
-          <td>${i+1}</td><td>${esc(e.studentName)}</td><td>${esc(e.date)}</td><td dir="ltr">${esc(e.time)}</td>
-          <td>${esc(e.requesterName)} <small>(${esc(e.requesterType)})</small></td>
-          <td>${esc(e.receiverName||'—')} <small>(${esc(e.receiverType||'—')})</small></td>
-          <td>${esc(e.method)}</td><td>${esc(e.reason||'—')}</td>
-          <td style="white-space:nowrap">
-            <button class="btn g" style="padding:4px 8px;font-size:12px" onclick="editExcuse('${e.id}')">✏️ تعديل</button>
-            <button class="btn r" style="padding:4px 8px;font-size:12px" onclick="delExcuse('${e.id}')">🗑️ حذف</button>
-          </td>
-        </tr>`).join('')}</tbody></table></div>` : '<p>لا توجد استئذانات مسجلة بعد.</p>'}
-  </div>`;
-};
-
-// 2. دالة الحذف
-async function delExcuse(id) {
-  if (!confirm('هل أنت متأكد من حذف هذا الاستئذان؟\nسيتم إعادة حالة الطالب إلى "حاضر".')) return;
-  const e = EX.list.find(x => x.id === id);
-  if (!e) return;
-  try {
-    await F.deleteDoc(F.doc(db, 'tenants/' + TID + '/excuses/' + id));
-    if (D.att[e.date] && D.att[e.date][e.studentId] === 'x') {
-      await F.setDoc(dc('att/' + e.date), { m: { [e.studentId]: F.deleteField() }, by: { [e.studentId]: F.deleteField() } }, { merge: true });
-      delete D.att[e.date][e.studentId];
-    }
-    toast('✅ تم الحذف وإعادة الحالة');
-    EX.loaded = false;
-    render();
-  } catch (err) { toast('❌ تعذر الحذف: ' + err.message); }
-}
-
-// 3. تحديث دالة الفتح لتقبل البيانات القديمة (للتعديل)
-const original_openExcuse = openExcuse;
-openExcuse = function(sid, existingData = null) {
-  const s = D.students.find(x => x.id === sid);
-  if (!s) return;
-  EX.student = s;
-  EX.editId = existingData ? existingData.id : null; // حفظ رقم السجل إذا كنا نعدل
+  EX.editId = existingData ? existingData.id : null; 
   const now = new Date();
   
   const reqTypes = D.reqTypes || ['ولي أمر', 'سائق', 'أخ / أخت', 'الطالب', 'موظف المدرسة'];
@@ -1268,9 +1077,9 @@ openExcuse = function(sid, existingData = null) {
     <div class="card" style="max-width:500px;width:100%;max-height:90vh;overflow-y:auto;background:#fff;color:#16283c" onclick="event.stopPropagation()">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <h2 style="margin:0">📋 ${existingData ? 'تعديل استئذان' : 'استئذان'}: ${esc(s.name)}</h2>
-        <p class="hint" style="color:var(--br); font-weight:bold;">تم بواسطة: ${esc(ME.name)}</p>
         <button class="btn g" onclick="closeExcuse()">✕</button>
       </div>
+      <p class="hint" style="color:#1c4e80; font-weight:bold;">تم بواسطة: ${esc(ME.name)}</p>
       <p class="hint">الصف: ${esc(lbl(s))} — ${hijri(iso(now))} — الوقت: ${pad(now.getHours())}:${pad(now.getMinutes())}</p>
 
       <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px;">
@@ -1313,18 +1122,15 @@ openExcuse = function(sid, existingData = null) {
     </div>
   </div>`;
   document.body.insertAdjacentHTML('beforeend', h);
-};
-
-// 4. دالة التعديل
-function editExcuse(id) {
-  const e = EX.list.find(x => x.id === id);
-  if (!e) return;
-  openExcuse(e.studentId, e);
 }
 
-// 5. تحديث دالة الحفظ (لتدعم التعديل والإضافة)
-const original_saveExcuse = saveExcuse;
-saveExcuse = async function() {
+function closeExcuse() {
+  EX.student = null;
+  const m = document.getElementById('excModal');
+  if (m) m.remove();
+}
+
+async function saveExcuse() {
   if (!EX.student) return;
   const s = EX.student;
   const now = new Date();
@@ -1351,7 +1157,7 @@ saveExcuse = async function() {
     receiverPhone: exRecPhone,
     method: exMethod,
     reason: exReason,
-    by: ME.name
+    by: ME.name 
   };
 
   try {
@@ -1369,11 +1175,66 @@ saveExcuse = async function() {
     logAction(EX.editId ? 'تعديل استئذان' : 'استئذان', `${s.name} - ${data.requesterType} (${exName}) - ${data.method}`);
     closeExcuse();
     await loadExcuses();
-    $('cols').innerHTML = cols(S.g); // تحديث الألوان فوراً
+    $('cols').innerHTML = cols(S.g);
     render();
   } catch (e) { toast('❌ تعذر الحفظ: ' + e.message); }
-};
-/* ==================== نهاية تحديثات الاستئذان ==================== */
+}
+
+function editExcuse(id) {
+  const e = EX.list.find(x => x.id === id);
+  if (!e) return;
+  openExcuse(e.studentId, e);
+}
+
+async function delExcuse(id) {
+  if (!confirm('هل أنت متأكد من حذف هذا الاستئذان؟\nسيتم إعادة حالة الطالب إلى "حاضر".')) return;
+  const e = EX.list.find(x => x.id === id);
+  if (!e) return;
+  try {
+    await F.deleteDoc(F.doc(db, 'tenants/' + TID + '/excuses/' + id));
+    if (D.att[e.date] && D.att[e.date][e.studentId] === 'x') {
+      await F.setDoc(dc('att/' + e.date), { m: { [e.studentId]: F.deleteField() }, by: { [e.studentId]: F.deleteField() } }, { merge: true });
+      delete D.att[e.date][e.studentId];
+    }
+    toast('✅ تم الحذف وإعادة الحالة');
+    EX.loaded = false;
+    render();
+  } catch (err) { toast('❌ تعذر الحذف: ' + err.message); }
+}
+
+function pExcuses() {
+  if (!EX.loaded) loadExcuses().then(() => { if (location.hash === '#ex') render(); });
+  const list = EX.list || [];
+  return `
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">📋 سجل الاستئذان (${list.length})</h2>
+      <button class="btn g" onclick="loadExcuses().then(render)">🔄 تحديث</button>
+    </div>
+    ${list.length ? `<div style="overflow-x:auto;margin-top:10px"><table>
+        <thead><tr>
+          <th>#</th><th>الطالب</th><th>التاريخ</th><th>الساعة</th>
+          <th>المستأذِن</th><th>المستلم</th><th>من سمح</th><th>الوسيلة</th><th>السبب</th><th>إجراءات</th>
+        </tr></thead>
+        <tbody>${list.map((e,i)=>`<tr>
+          <td>${i+1}</td>
+          <td>${esc(e.studentName)}</td>
+          <td>${esc(e.date)}</td>
+          <td dir="ltr">${esc(e.time)}</td>
+          <td>${esc(e.requesterName)} <small>(${esc(e.requesterType)})</small></td>
+          <td>${esc(e.receiverName||'—')} <small>(${esc(e.receiverType||'—')})</small></td>
+          <td style="color:#1c4e80; font-weight:bold;">${esc(e.by || '—')}</td>
+          <td>${esc(e.method)}</td>
+          <td>${esc(e.reason||'—')}</td>
+          <td style="white-space:nowrap">
+            <button class="btn g" style="padding:4px 8px;font-size:12px" onclick="editExcuse('${e.id}')">✏️ تعديل</button>
+            <button class="btn r" style="padding:4px 8px;font-size:12px" onclick="delExcuse('${e.id}')">🗑️ حذف</button>
+          </td>
+        </tr>`).join('')}</tbody></table></div>` : '<p>لا توجد استئذانات مسجلة بعد.</p>'}
+  </div>`;
+}
+/* ==================== نهاية نظام الاستئذان ==================== */
+
 start();
 </script>
 </body>
