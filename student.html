@@ -368,7 +368,7 @@ function pInv(){
             <td>${i+1}</td>
             <td>${esc(r.s.name)}</td>
             <td>${esc(lbl(r.s))}</td>
-            ${w?r.c.map((x,j)=>`<td style="${x?'background:'+COL[x]+';color:#fff;cursor:pointer':''}" ${x&&ME.role!=='view'?`data-s="${esc(r.s.id)}" data-d="${ds[j]}" onclick="undo(this.dataset.s,this.dataset.d)"`:''}>${{a:'غ',e:'ع',l:'ت'}[x]||''}</td>`).join(''):''}
+            ${w?r.c.map((x,j)=>`<td style="${x?'background:'+COL[x]+';color:#fff;cursor:pointer':''}" ${x&&ME.role!=='view'?`data-s="${esc(r.s.id)}" data-d="${ds[j]}" onclick="undo(this.dataset.s,this.dataset.d)"`:''}>${{a:'غ',e:'ع',l:'ت',x:'إ'}[x]||''}</td>`).join(''):''}
             <td>${r.a||''}</td><td>${r.e||''}</td><td>${r.l||''}</td>
             <td></td>
           </tr>`;
@@ -432,6 +432,7 @@ function pPrintLog() {
       if (status === 'a') { cells += `<td class="cell-a ${weekClass}">غ</td>`; totalA++; }
       else if (status === 'e') { cells += `<td class="cell-e ${weekClass}">ع</td>`; totalE++; }
       else if (status === 'l') { cells += `<td class="cell-l ${weekClass}">ت</td>`; totalL++; }
+      else if (status === 'x') { cells += `<td class="${weekClass}" style="color:#8b5cf6; font-weight:bold;">إ</td>`; }
       else { cells += `<td class="${weekClass}"></td>`; }
     });
 
