@@ -170,7 +170,7 @@ function subAtt(){subD=S.date;U.a&&U.a();const d=S.date;U.a=F.onSnapshot(dc('att
 function refresh(){if(!ME)return;const r=location.hash.slice(1);if(r==='set'&&$('sch'))return;if(r.startsWith('g:')&&$('cols'))$('cols').innerHTML=cols(S.g);else render()}
 function render(){if(!ME)return;$('ttl').textContent=D.school||'حضور وغياب الطلاب';if(TID&&subD!==S.date)subAtt();
  const gs=grades(),ok=x=>x.startsWith('g:')?has('g'):has(x);
- let r=decodeURIComponent(location.hash.slice(1));if(!r||!ok(r))r=has('g')&&gs.length?'g:'+gs[0]:['own','inv','stats','sendmsg','printlog','msg','logs','set'].find(has)||'';
+ let r=decodeURIComponent(location.hash.slice(1));if(!r||!ok(r))r=(has('g')||has('ex'))&&gs.length?'g:'+gs[0]:['own','inv','stats','sendmsg','printlog','msg','logs','set'].find(has)||'';
  if(r!=='inv')I.k='';if(r!=='stats')SM.k='';nav(r);
  $('main').innerHTML=!r?'<div class="card">لا توجد بيانات بعد.</div>':r.startsWith('g:')?pGrade(r.slice(2)):r==='stats'?pStats():r==='sendmsg'?pSendMsg():r==='inv'?pInv():r==='printlog'?pPrintLog():r==='msg'?pMsg():r==='logs'?pLogs():r==='own'?pOwn():r==='ex'?pExcuses():pSet();
  ann();if(r==='inv')loadInv();if(r==='stats')loadMo();if(r==='own'&&!TL)loadT();if(r==='set'){if(!STF)loadStaff();if(X)drawX()}}
@@ -188,16 +188,23 @@ async function delStaff(p){if(p===ADMIN)return toast('لا يمكن حذف ال�
 function pGrade(g){if(S.g!==g)S.c='';S.g=g;const cl=[...new Set(D.students.filter(s=>s.grade===g).map(s=>s.cls))];
 return `<div class="card row no-print"><div><label>التاريخ</label><input type="date" value="${S.date}" onchange="S.date=this.value;render()"></div><span>${esc(dayName(S.date))} ${hijri(S.date)}</span>${cl.length>1?`<div><label>الفصل</label><select onchange="S.c=this.value;$('cols').innerHTML=cols(S.g)"><option value="">كل الفصول</option>${cl.map(c=>`<option ${S.c===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>`:''}</div>
 <div class="att"><div class="side card no-print"><b>اختر الحالة ثم اضغط على الاسم</b><div id="md" class="md">${modes()}</div></div><div id="cols">${cols(g)}</div></div>`}
-function modes(){return Object.keys(ST).filter(k=>k!=='x'||has('ex')).map(k=>`<button class="${S.mode===k?'on':''}" onclick="S.mode='${k}';$('md').innerHTML=modes()"><i class="dot" style="background:${COL[k]}"></i>${ST[k]}</button>`).join('')}
+function modes(){
+  return Object.keys(ST).filter(k=>{
+    if(k==='x') return has('ex'); // زر الاستئذان يظهر فقط لمن لديه صلاحية ex
+    return has('g');              // أزرار الغياب (غائب، بعذر، تأخر) تظهر فقط لمن لديه صلاحية g
+  }).map(k=>`<button class="${S.mode===k?'on':''}" onclick="S.mode='${k}';$('md').innerHTML=modes()"><i class="dot" style="background:${COL[k]}"></i>${ST[k]}</button>`).join('')
+}
 function cols(g){const day=D.att[S.date]||{},ss=D.students.filter(s=>s.grade===g&&(!S.c||s.cls===S.c));
  return [...new Set(ss.map(s=>s.cls))].map(c=>{const L=ss.filter(s=>s.cls===c),n=L.filter(s=>day[s.id]).length;
  return `<div class="col" style="margin-bottom:10px"><h3>${esc(c)}<small>${L.length} طالب${n?' · '+n+' ملاحظة':''}</small></h3><div class="tiles">${L.map(s=>`<button class="tl ${day[s.id]||''}" data-id="${esc(s.id)}" onclick="mark(this.dataset.id)"><i>${esc(s.num)}</i>${esc(s.name)}</button>`).join('')}</div></div>`}).join('')||'<div class="card">لا يوجد طلاب</div>'}
-function mark(id){
+ffunction mark(id){
  const student=D.students.find(x=>x.id===id);
  if(S.mode==='x'){
-   if(!has('ex'))return toast('ليس لديك صلاحية الاستئذان');
+   if(!has('ex')) return toast('ليس لديك صلاحية الاستئذان');
    openExcuse(id);
    return;
+ } else {
+   if(!has('g')) return toast('ليس لديك صلاحية تسجيل الغياب');
  }
  const d=D.att[S.date]=D.att[S.date]||{},b=BY[S.date]=BY[S.date]||{},same=d[id]===S.mode;
  if(same){delete d[id];delete b[id];logAction('إلغاء حالة',`إلغاء ${ST[S.mode]} عن ${student?student.name:''}`)}else{d[id]=S.mode;b[id]=ME.name;logAction('تسجيل حالة',`${ST[S.mode]} - ${student?student.name:''}`);if(S.mode==='a'||S.mode==='e')sendManagerNotification(student,S.mode);}
